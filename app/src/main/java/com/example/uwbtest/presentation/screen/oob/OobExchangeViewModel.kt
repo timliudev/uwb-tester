@@ -20,12 +20,12 @@ import javax.inject.Inject
 
 /** 待 UI 層解析的字串：資源 id 加上格式參數（讓 ViewModel 不需要 Context） */
 data class UiMessage(
-    @StringRes val resId: Int,
+    @param:StringRes val resId: Int,
     val args: List<Any> = emptyList(),
 )
 
 /** QR 掃描失敗的原因；使用者主動取消不算失敗 */
-enum class ScanError(@StringRes val messageRes: Int) {
+enum class ScanError(@param:StringRes val messageRes: Int) {
     InvalidContent(R.string.oob_qr_invalid),
     ScannerFailed(R.string.oob_qr_scanner_failed),
     PermissionMissing(R.string.oob_qr_permission_missing),
