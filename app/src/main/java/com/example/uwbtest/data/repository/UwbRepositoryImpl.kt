@@ -46,7 +46,7 @@ private const val TAG = "UwbRepository"
  */
 @Singleton
 class UwbRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val wrapper: UwbManagerWrapper,
     private val mapper: RangingResultMapper,
 ) : UwbRepository {

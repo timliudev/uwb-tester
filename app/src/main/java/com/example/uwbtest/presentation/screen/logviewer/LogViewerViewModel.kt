@@ -18,7 +18,7 @@ import javax.inject.Inject
 @HiltViewModel
 class LogViewerViewModel @Inject constructor() : ViewModel() {
 
-    enum class LevelFilter(@StringRes val labelRes: Int, val minLevel: Int) {
+    enum class LevelFilter(@param:StringRes val labelRes: Int, val minLevel: Int) {
         All(R.string.log_filter_all, Log.VERBOSE),
         Debug(R.string.log_filter_debug, Log.DEBUG),
         Info(R.string.log_filter_info, Log.INFO),
