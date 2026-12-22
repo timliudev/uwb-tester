@@ -33,6 +33,10 @@ class RangingServiceBridge @Inject constructor() {
     var activeMode: RangingMode = RangingMode.FOREGROUND_SERVICE
         private set
 
+    /** The user's choice, kept here so it survives the ranging screen's ViewModel. */
+    var selectedMode: RangingMode = RangingMode.FOREGROUND_SERVICE
+        internal set
+
     internal fun setRunning(running: Boolean, mode: RangingMode = activeMode) {
         isRunning = running
         activeMode = mode

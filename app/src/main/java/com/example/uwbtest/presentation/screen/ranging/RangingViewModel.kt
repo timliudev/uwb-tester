@@ -39,8 +39,7 @@ class RangingViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         UiState(
             // Re-attaching to a running session must show (and stop) that session's mode.
-            rangingMode =
-                if (bridge.isRunning) bridge.activeMode else RangingMode.FOREGROUND_SERVICE,
+            rangingMode = if (bridge.isRunning) bridge.activeMode else bridge.selectedMode,
             backgroundRangingAvailable =
                 capabilityStore.lastCapability?.rangingCapabilities?.isBackgroundRangingSupported
                     ?: false,
@@ -62,6 +61,7 @@ class RangingViewModel @Inject constructor(
     fun setRangingMode(mode: RangingMode) {
         if (_uiState.value.rangingMode == mode) return
         stop()
+        bridge.selectedMode = mode
         _uiState.update { it.copy(rangingMode = mode) }
         // UwbClientSessionScope is single-use; auto-restart would immediately fail with
         // "Ranging has already started". User must redo OOB exchange for a fresh scope.

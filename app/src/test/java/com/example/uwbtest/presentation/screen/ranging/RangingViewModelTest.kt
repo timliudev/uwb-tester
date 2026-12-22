@@ -218,6 +218,20 @@ class RangingViewModelTest {
         assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNull()
     }
 
+    // ── Ranging mode ───────────────────────────────────────────
+
+    @Test
+    fun `selected mode - is used by the next ViewModel to start`() {
+        buildViewModel().setRangingMode(RangingMode.BACKGROUND)
+
+        val vm = buildViewModel()
+
+        assertThat(vm.uiState.value.rangingMode).isEqualTo(RangingMode.BACKGROUND)
+        // Only the first ViewModel started the foreground service.
+        verify(mockContext, times(1)).startForegroundService(anyOrNull())
+        verify(mockContext, times(1)).startService(anyOrNull())
+    }
+
     // ── Stop ───────────────────────────────────────────────────
 
     @Test
