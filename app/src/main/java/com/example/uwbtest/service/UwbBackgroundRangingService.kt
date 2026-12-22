@@ -88,6 +88,8 @@ class UwbBackgroundRangingService : Service() {
     private fun stopRanging() {
         bridge.setRunning(false)
         rangingJob?.cancel()
+        // Tell the screen, otherwise it keeps showing the last Active distance.
+        bridge.tryEmit(RangingState.Idle)
         stopSelf()
     }
 }

@@ -191,6 +191,33 @@ class RangingViewModelTest {
         assertThat(vm.uiState.value.currentState).isEqualTo(active)
     }
 
+    // ── Stopped from outside the screen ─────────────────────────
+
+    @Test
+    fun `Idle from the service - offers a new OOB exchange`() = runTest {
+        bridge.setRunning(true)
+        val vm = buildViewModel()
+        bridge.emit(RangingState.Active(1.0f, null, null, 0L))
+
+        bridge.emit(RangingState.Idle)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentState).isEqualTo(RangingState.Idle)
+        assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNotNull()
+    }
+
+    @Test
+    fun `Idle after stop from this screen - no prompt`() = runTest {
+        bridge.setRunning(true)
+        val vm = buildViewModel()
+
+        vm.stop()
+        bridge.emit(RangingState.Idle)
+        advanceUntilIdle()
+
+        assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNull()
+    }
+
     // ── Stop ───────────────────────────────────────────────────
 
     @Test

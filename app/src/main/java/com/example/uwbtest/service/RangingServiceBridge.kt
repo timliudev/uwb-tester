@@ -43,4 +43,7 @@ class RangingServiceBridge @Inject constructor() {
     internal fun resetReplay() = _state.resetReplayCache()
 
     internal suspend fun emit(state: RangingState) = _state.emit(state)
+
+    /** Non-suspending [emit] for stop paths, where the service's scope is about to be cancelled. */
+    internal fun tryEmit(state: RangingState) = _state.tryEmit(state)
 }
