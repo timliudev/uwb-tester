@@ -59,6 +59,7 @@ fun CapabilityCheckScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val isExpanded = isExpandedLayout()
+    val reportClipLabel = stringResource(R.string.clip_label_capability_report)
 
     PermissionHandler(
         onGranted = { viewModel.check() },
@@ -100,7 +101,7 @@ fun CapabilityCheckScreen(
                         info = info,
                         capability = capability,
                         onCopy = {
-                            context.copyToClipboard("UWB Capability Report", info.toClipboardText(capability))
+                            context.copyToClipboard(reportClipLabel, info.toClipboardText(capability))
                         },
                     )
                 }
@@ -143,7 +144,7 @@ fun CapabilityCheckScreen(
                     capability = capability,
                     onCopy = {
                         context.copyToClipboard(
-                            "UWB Capability Report",
+                            reportClipLabel,
                             info.toClipboardText(capability),
                         )
                     },

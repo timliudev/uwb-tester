@@ -92,9 +92,25 @@
     <string name="oob_reverse_bytes_desc">Reverse peer address byte-order (Android 13 debug tool)</string>
     <string name="oob_start_ranging">Start Ranging</string>
 
+    <string name="oob_error_local_address">Could not get the local UWB address: %1$s</string>
+    <string name="oob_error_peer_address">Use the format XX:XX (2 bytes, hex)</string>
+    <string name="oob_error_session_key">Session Key must be 16 hex characters (= 8 bytes)</string>
+    <string name="oob_error_channel">Unsupported channel. Use one of: %1$s</string>
+    <string name="oob_error_preamble">Unsupported preamble. Use one of: %1$s</string>
+    <string name="oob_qr_invalid">Unrecognized QR code. Scan the one shown on the other device.</string>
+    <string name="oob_qr_scanner_failed">QR scan failed. Try again or enter the values manually.</string>
+    <string name="oob_qr_permission_missing">Camera permission is required to scan QR codes.</string>
+    <string name="oob_open_app_settings">Open app settings</string>
+    <string name="cd_qr_code">QR Code</string>
+    <string name="clip_label_uwb_address">UWB Address</string>
+    <string name="clip_label_capability_report">UWB Capability Report</string>
+
     <!-- Ranging screen -->
     <string name="ranging_title">UWB Ranging</string>
     <string name="ranging_distance_placeholder">--</string>
+    <string name="ranging_distance_value">%1$.2f m</string>
+    <string name="ranging_azimuth_short">Az:%1$.1f°</string>
+    <string name="ranging_elevation_short">El:%1$.1f°</string>
     <string name="ranging_azimuth">Azimuth</string>
     <string name="ranging_elevation">Elevation</string>
     <string name="ranging_aoa_na">AoA N/A</string>
@@ -111,6 +127,7 @@
     <string name="about_apache2">Apache 2.0</string>
     <string name="about_mit">MIT</string>
     <string name="about_desc">A developer tool for testing UWB (Ultra-Wideband) ranging between two Android devices.</string>
+    <string name="about_version_via_bom">(via BOM)</string>
     <string name="about_menu_item">About</string>
 
     <!-- Log Viewer screen -->

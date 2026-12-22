@@ -156,7 +156,7 @@ private fun ColumnScope.RangingDataPanel(
 
     val distance = active?.distanceMeters
     Text(
-        text = if (distance != null) "%.2f m".format(distance)
+        text = if (distance != null) stringResource(R.string.ranging_distance_value, distance)
                else stringResource(R.string.ranging_distance_placeholder),
         fontSize = 64.sp,
         fontFamily = FontFamily.Monospace,
@@ -349,15 +349,22 @@ private fun HistoryRow(entry: RangingState.Active) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = if (entry.distanceMeters != null) "%.2f m".format(entry.distanceMeters) else "--",
+                text = if (entry.distanceMeters != null) {
+                    stringResource(R.string.ranging_distance_value, entry.distanceMeters)
+                } else {
+                    stringResource(R.string.ranging_distance_placeholder)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = FontFamily.Monospace,
             )
             Text(
                 text = buildString {
-                    entry.azimuthDegrees?.let { append("Az:%.1f°".format(it)) }
-                    entry.elevationDegrees?.let { if (isNotEmpty()) append("  "); append("El:%.1f°".format(it)) }
-                    if (isEmpty()) append("AoA N/A")
+                    entry.azimuthDegrees?.let { append(stringResource(R.string.ranging_azimuth_short, it)) }
+                    entry.elevationDegrees?.let {
+                        if (isNotEmpty()) append("  ")
+                        append(stringResource(R.string.ranging_elevation_short, it))
+                    }
+                    if (isEmpty()) append(stringResource(R.string.ranging_aoa_na))
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
