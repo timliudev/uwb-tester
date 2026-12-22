@@ -83,6 +83,7 @@ class UwbRangingService : LifecycleService() {
                 }
             }
             // The flow can also complete without a terminal state; don't outlive it.
+            // onDestroy() then tells the screen that the session ended.
             stopSelf()
         }
 
@@ -92,7 +93,7 @@ class UwbRangingService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        bridge.setRunning(false)
+        bridge.endSession()
         rangingJob?.cancel()
         releaseWakeLock()
         super.onDestroy()

@@ -42,6 +42,22 @@ class RangingServiceBridge @Inject constructor() {
         activeMode = mode
     }
 
+    /**
+     * Called when the service goes away. If the session is still marked running (the flow
+     * completed without a terminal state, or the system stopped the service), emits [RangingState.Idle]
+     * so the screen does not keep the last distance. A [RangingState.Failure] or
+     * [RangingState.Disconnected] already explains the ending and is left in place.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun endSession() {
+        if (!isRunning) return
+        isRunning = false
+        when (_state.replayCache.lastOrNull()) {
+            is RangingState.Failure, RangingState.Disconnected, RangingState.Idle -> Unit
+            else -> _state.tryEmit(RangingState.Idle)
+        }
+    }
+
     /** Drops the previous session's replayed state. Call only when starting a new session. */
     @OptIn(ExperimentalCoroutinesApi::class)
     internal fun resetReplay() = _state.resetReplayCache()

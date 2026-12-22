@@ -5,6 +5,7 @@ import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.util.MainDispatcherExtension
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -40,6 +41,75 @@ class RangingServiceBridgeTest {
         bridge.setRunning(true)
         bridge.setRunning(false)
         assertThat(bridge.isRunning).isFalse()
+    }
+
+    // ── endSession ──────────────────────────────────────────────
+
+    @Test
+    fun `endSession while Active - emits Idle and stops running`() = runTest {
+        bridge.setRunning(true)
+        bridge.emit(RangingState.Active(1.0f, null, null, 0L))
+
+        bridge.endSession()
+
+        assertThat(bridge.isRunning).isFalse()
+        assertThat(bridge.state.first()).isEqualTo(RangingState.Idle)
+    }
+
+    @Test
+    fun `endSession before any state - emits Idle`() = runTest {
+        bridge.setRunning(true)
+
+        bridge.endSession()
+
+        assertThat(bridge.state.first()).isEqualTo(RangingState.Idle)
+    }
+
+    @Test
+    fun `endSession after Failure - keeps the error`() = runTest {
+        bridge.setRunning(true)
+        bridge.emit(RangingState.Failure("boom"))
+
+        bridge.endSession()
+
+        assertThat(bridge.state.first()).isEqualTo(RangingState.Failure("boom"))
+    }
+
+    @Test
+    fun `endSession after Disconnected - keeps Disconnected`() = runTest {
+        bridge.setRunning(true)
+        bridge.emit(RangingState.Disconnected)
+
+        bridge.endSession()
+
+        assertThat(bridge.state.first()).isEqualTo(RangingState.Disconnected)
+    }
+
+    @Test
+    fun `endSession after an explicit stop - does not emit Idle twice`() = runTest {
+        bridge.setRunning(true)
+
+        bridge.state.test {
+            bridge.setRunning(false)
+            bridge.tryEmit(RangingState.Idle)
+            bridge.endSession()
+
+            assertThat(awaitItem()).isEqualTo(RangingState.Idle)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `endSession twice - emits once`() = runTest {
+        bridge.setRunning(true)
+
+        bridge.state.test {
+            bridge.endSession()
+            bridge.endSession()
+
+            assertThat(awaitItem()).isEqualTo(RangingState.Idle)
+            expectNoEvents()
+        }
     }
 
     @Test

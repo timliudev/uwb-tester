@@ -73,6 +73,7 @@ class UwbBackgroundRangingService : Service() {
                 }
             }
             // The flow can also complete without a terminal state; don't outlive it.
+            // onDestroy() then tells the screen that the session ended.
             stopSelf()
         }
 
@@ -80,7 +81,7 @@ class UwbBackgroundRangingService : Service() {
     }
 
     override fun onDestroy() {
-        bridge.setRunning(false)
+        bridge.endSession()
         scope.cancel()
         super.onDestroy()
     }
