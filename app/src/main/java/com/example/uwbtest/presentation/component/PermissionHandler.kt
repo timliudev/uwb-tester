@@ -1,12 +1,17 @@
 package com.example.uwbtest.presentation.component
 
 import android.Manifest
+import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+
+private const val PERMISSION_PREFS = "permissions"
+private const val KEY_UWB_RATIONALE_SEEN = "uwb_ranging_rationale_seen"
 
 /**
  * 同時申請 UWB_RANGING 與 POST_NOTIFICATIONS 執行期權限。
@@ -22,16 +27,26 @@ fun rememberPermissionRequester(
     onDenied: (permanentlyDenied: Boolean) -> Unit,
 ): () -> Unit {
     val activity = LocalActivity.current
+    val context = LocalContext.current
+    val tracker = remember(context) {
+        val prefs = context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
+        PermanentDenialTracker(
+            wasRationaleSeen = { prefs.getBoolean(KEY_UWB_RATIONALE_SEEN, false) },
+            setRationaleSeen = { prefs.edit().putBoolean(KEY_UWB_RATIONALE_SEEN, it).apply() },
+        )
+    }
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
         onResult = { results ->
             if (results[Manifest.permission.UWB_RANGING] == true) {
+                tracker.onGranted()
                 onGranted()
             } else {
+                val rationale =
+                    activity?.shouldShowRequestPermissionRationale(Manifest.permission.UWB_RANGING)
                 // An empty map means the request was interrupted, not answered.
                 onDenied(
-                    results.isNotEmpty() &&
-                        activity?.shouldShowRequestPermissionRationale(Manifest.permission.UWB_RANGING) == false,
+                    results.isNotEmpty() && rationale != null && tracker.isPermanentlyDenied(rationale),
                 )
             }
         },
@@ -39,6 +54,9 @@ fun rememberPermissionRequester(
 
     val request = remember(launcher) {
         {
+            activity?.let {
+                tracker.observe(it.shouldShowRequestPermissionRationale(Manifest.permission.UWB_RANGING))
+            }
             launcher.launch(
                 arrayOf(Manifest.permission.UWB_RANGING, Manifest.permission.POST_NOTIFICATIONS),
             )

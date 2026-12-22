@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import com.example.uwbtest.presentation.screen.isExpandedLayout
@@ -210,11 +211,21 @@ private fun CapabilityStatusContent(
                     onClick = { context.openAppSettings() },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.capability_open_settings)) }
+                OutlinedButton(
+                    onClick = onRequestPermission,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.action_retry)) }
+            } else {
+                Button(
+                    onClick = onRequestPermission,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.action_retry)) }
+                // Fallback: a "don't ask again" chosen before the app tracked it looks like this.
+                TextButton(
+                    onClick = { context.openAppSettings() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.capability_open_settings)) }
             }
-            OutlinedButton(
-                onClick = onRequestPermission,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.action_retry)) }
         }
 
         is CapabilityCheckViewModel.UiState.Success -> {
