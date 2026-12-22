@@ -9,6 +9,7 @@ import com.example.uwbtest.data.uwb.RangingResultMapper
 import com.example.uwbtest.data.uwb.UwbManagerWrapper
 import com.example.uwbtest.domain.model.OobParams
 import com.example.uwbtest.domain.model.RangingState
+import com.example.uwbtest.util.AppLogger
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,6 +84,21 @@ class UwbRepositorySessionScopeTest {
         assertThat((state as RangingState.Failure).reason).contains("session expired")
         verify(scope, times(1)).prepareSession(any())
         session.cancel()
+    }
+
+    @Test
+    fun `ranging logs reach the in-app log buffer without the session key`() = runTest {
+        val scope = openEndedScope()
+        whenever(wrapper.createControllerScope()).thenReturn(scope)
+        AppLogger.clear()
+
+        repository.getLocalDeviceInfo(isController = true)
+        val session = collectRanging()
+        session.cancel()
+
+        val messages = AppLogger.getEntries().map { it.message }
+        assertThat(messages.any { it.startsWith("startRanging") }).isTrue()
+        assertThat(messages.none { params.sessionKeyHex in it }).isTrue()
     }
 
     @Test

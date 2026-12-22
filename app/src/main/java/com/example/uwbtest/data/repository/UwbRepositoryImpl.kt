@@ -19,6 +19,7 @@ import com.example.uwbtest.domain.model.UwbDeviceInfo
 import com.example.uwbtest.domain.model.UwbRangingCapabilities
 import com.example.uwbtest.domain.model.UwbRole
 import com.example.uwbtest.domain.repository.UwbRepository
+import com.example.uwbtest.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -88,7 +89,7 @@ class UwbRepositoryImpl @Inject constructor(
                     "Try: Settings → Connections → Ultra Wideband (UWB)."
             } else null
         } catch (e: UnsupportedOperationException) {
-            Log.w(TAG, "checkCapability: UnsupportedOperationException", e)
+            AppLogger.w(TAG, "checkCapability: UnsupportedOperationException", e)
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
@@ -96,7 +97,7 @@ class UwbRepositoryImpl @Inject constructor(
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         } catch (e: SecurityException) {
-            Log.e(TAG, "checkCapability: SecurityException — UWB_RANGING permission not granted", e)
+            AppLogger.e(TAG, "checkCapability: SecurityException — UWB_RANGING permission not granted", e)
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
@@ -104,7 +105,7 @@ class UwbRepositoryImpl @Inject constructor(
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         } catch (e: Exception) {
-            Log.e(TAG, "checkCapability: Unexpected exception", e)
+            AppLogger.e(TAG, "checkCapability: Unexpected exception", e)
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
@@ -130,7 +131,7 @@ class UwbRepositoryImpl @Inject constructor(
                     isBackgroundRangingSupported          = raw.isBackgroundRangingSupported,
                 )
             } catch (e: Exception) {
-                Log.w(TAG, "checkCapability: getRangingCapabilities failed, skipping", e)
+                AppLogger.w(TAG, "checkCapability: getRangingCapabilities failed, skipping", e)
                 null
             }
         } else null
@@ -157,7 +158,7 @@ class UwbRepositoryImpl @Inject constructor(
             if (isController) {
                 val scope = wrapper.createControllerScope()
                 controllerScope = scope
-                Log.d(TAG, "Controller scope created. address=${scope.localAddress.address.toHex()}, " +
+                AppLogger.d(TAG, "Controller scope created. address=${scope.localAddress.address.toHex()}, " +
                     "channel=${scope.uwbComplexChannel.channel}, preamble=${scope.uwbComplexChannel.preambleIndex}")
                 UwbDeviceInfo(
                     localAddress = scope.localAddress.address,
@@ -168,7 +169,7 @@ class UwbRepositoryImpl @Inject constructor(
             } else {
                 val scope = wrapper.createControleeScope()
                 controleeScope = scope
-                Log.d(TAG, "Controlee scope created. address=${scope.localAddress.address.toHex()}")
+                AppLogger.d(TAG, "Controlee scope created. address=${scope.localAddress.address.toHex()}")
                 UwbDeviceInfo(
                     localAddress = scope.localAddress.address,
                     role = UwbRole.Controlee,
@@ -213,7 +214,7 @@ class UwbRepositoryImpl @Inject constructor(
             updateRateType = RangingParameters.RANGING_UPDATE_RATE_AUTOMATIC,
         )
 
-        Log.d(TAG, "startRanging: peer=${rawPeerAddress.toHex()}, channel=${oobParams.channelNumber}, " +
+        AppLogger.d(TAG, "startRanging: peer=${rawPeerAddress.toHex()}, channel=${oobParams.channelNumber}, " +
             "preamble=${oobParams.preambleIndex}")
 
         // 重用快取的 scope；若無快取則拋出例外
@@ -234,12 +235,13 @@ class UwbRepositoryImpl @Inject constructor(
         val rangingFlow = scope.prepareSession(params)
         emitAll(
             rangingFlow.map { result ->
+                // Per-result logs stay out of AppLogger so they do not flush its buffer.
                 Log.v(TAG, "RangingResult: ${result::class.simpleName}")
                 mapper.map(result)
             }
         )
     }.catch { e ->
-        Log.e(TAG, "Ranging flow error", e)
+        AppLogger.e(TAG, "Ranging flow error", e)
         emit(RangingState.Failure("Ranging error: ${e.message}"))
     }
 
