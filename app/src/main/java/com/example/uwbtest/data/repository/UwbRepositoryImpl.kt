@@ -20,6 +20,7 @@ import com.example.uwbtest.domain.model.UwbRangingCapabilities
 import com.example.uwbtest.domain.model.UwbRole
 import com.example.uwbtest.domain.repository.UwbRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -41,7 +42,7 @@ private const val TAG = "UwbRepository"
  * 因此：
  *   1. getLocalDeviceInfo() 建立並快取 scope
  *   2. startRanging() 重用該 scope
- *   3. ranging 結束（Flow 取消）後清除快取，下次需重新取得地址
+ *   3. startRanging() 取用時即清除快取（scope 僅能使用一次），下次需重新取得地址
  * ──────────────────────────────────────────────────────────────────
  */
 @Singleton
@@ -173,7 +174,7 @@ class UwbRepositoryImpl @Inject constructor(
                     role = UwbRole.Controlee,
                 )
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
 
     // ─────────────────────────────────────────────────────────────
     // startRanging — 重用快取 scope，建立 Flow<RangingState>
@@ -221,23 +222,22 @@ class UwbRepositoryImpl @Inject constructor(
                 "UWB session expired — please return to OOB exchange to start a new session."
             )
 
-        // UwbClientSessionScope is single-use. Clear the cache in finally so the next
+        // UwbClientSessionScope is single-use. Consume the cache now so the next
         // startRanging() call fails fast with "session expired" rather than the opaque
-        // "Ranging has already started" from the UWB library.
-        try {
-            // 1.0.0：prepareSession() 是 suspend fun，直接回傳 Flow<RangingResult>
-            // （舊版 alpha 的 .execute() 已移除）
-            val rangingFlow = scope.prepareSession(params)
-            emitAll(
-                rangingFlow.map { result ->
-                    Log.v(TAG, "RangingResult: ${result::class.simpleName}")
-                    mapper.map(result)
-                }
-            )
-        } finally {
-            controllerScope = null
-            controleeScope = null
-        }
+        // "Ranging has already started" from the UWB library. Clearing it when this flow
+        // ends instead could wipe a newer scope created while this one was being cancelled.
+        controllerScope = null
+        controleeScope = null
+
+        // 1.0.0：prepareSession() 是 suspend fun，直接回傳 Flow<RangingResult>
+        // （舊版 alpha 的 .execute() 已移除）
+        val rangingFlow = scope.prepareSession(params)
+        emitAll(
+            rangingFlow.map { result ->
+                Log.v(TAG, "RangingResult: ${result::class.simpleName}")
+                mapper.map(result)
+            }
+        )
     }.catch { e ->
         Log.e(TAG, "Ranging flow error", e)
         emit(RangingState.Failure("Ranging error: ${e.message}"))

@@ -15,6 +15,7 @@ import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.usecase.StartRangingUseCase
 import com.example.uwbtest.presentation.MainActivity
 import com.example.uwbtest.presentation.screen.oob.OobParamsHolder
+import com.example.uwbtest.presentation.screen.ranging.RangingMode
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,7 +64,7 @@ class UwbRangingService : LifecycleService() {
         rangingJob?.cancel()
         releaseWakeLock()
 
-        bridge.setRunning(true)
+        bridge.setRunning(true, RangingMode.FOREGROUND_SERVICE)
         acquireWakeLock()
 
         val params = OobParamsHolder.params ?: run {
@@ -81,6 +82,8 @@ class UwbRangingService : LifecycleService() {
                     stopSelf()
                 }
             }
+            // The flow can also complete without a terminal state; don't outlive it.
+            stopSelf()
         }
 
         // START_NOT_STICKY: if the process is killed, do not restart — OobParamsHolder
