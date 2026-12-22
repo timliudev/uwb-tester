@@ -1,6 +1,8 @@
 package com.example.uwbtest.presentation.screen.ranging
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.uwbtest.domain.model.RangingState
@@ -71,6 +73,16 @@ class RangingViewModel @Inject constructor(
         if (bridge.isRunning) return
         // New session: the previous session's last state must not be replayed into it.
         bridge.resetReplay()
+        // Without it the foreground service's startForeground() throws on Android 14+.
+        if (context.checkSelfPermission(Manifest.permission.UWB_RANGING) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            val reason = "UWB_RANGING permission not granted."
+            _uiState.update {
+                it.copy(currentState = RangingState.Failure(reason), errorMessage = reason)
+            }
+            return
+        }
         stopRequested = false
         startServiceForMode(_uiState.value.rangingMode)
     }

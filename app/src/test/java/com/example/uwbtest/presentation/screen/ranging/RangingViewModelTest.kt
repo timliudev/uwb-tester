@@ -1,7 +1,9 @@
 package com.example.uwbtest.presentation.screen.ranging
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.model.UwbCapabilityStore
 import com.example.uwbtest.service.RangingServiceBridge
@@ -20,8 +22,10 @@ import org.mockito.Mockito.mockConstruction
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 /**
  * RangingViewModel tests.
@@ -230,6 +234,20 @@ class RangingViewModelTest {
         // Only the first ViewModel started the foreground service.
         verify(mockContext, times(1)).startForegroundService(anyOrNull())
         verify(mockContext, times(1)).startService(anyOrNull())
+    }
+
+    // ── Permission ─────────────────────────────────────────────
+
+    @Test
+    fun `start without UWB_RANGING permission - Failure and no service`() {
+        whenever(mockContext.checkSelfPermission(Manifest.permission.UWB_RANGING))
+            .thenReturn(PackageManager.PERMISSION_DENIED)
+
+        val vm = buildViewModel()
+
+        assertThat(vm.uiState.value.currentState).isInstanceOf(RangingState.Failure::class.java)
+        assertThat(vm.uiState.value.errorMessage).contains("UWB_RANGING")
+        verify(mockContext, never()).startForegroundService(anyOrNull())
     }
 
     // ── Stop ───────────────────────────────────────────────────
