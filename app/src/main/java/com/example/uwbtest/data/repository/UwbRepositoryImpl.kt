@@ -214,7 +214,7 @@ class UwbRepositoryImpl @Inject constructor(
         )
 
         Log.d(TAG, "startRanging: peer=${rawPeerAddress.toHex()}, channel=${oobParams.channelNumber}, " +
-            "preamble=${oobParams.preambleIndex}, sessionKey=${oobParams.sessionKeyHex}")
+            "preamble=${oobParams.preambleIndex}")
 
         // 重用快取的 scope；若無快取則拋出例外
         val scope: UwbClientSessionScope = controllerScope ?: controleeScope
