@@ -1,18 +1,31 @@
 package com.example.uwbtest.presentation.screen.ranging
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.model.UwbCapabilityStore
 import com.example.uwbtest.service.RangingServiceBridge
+import com.example.uwbtest.service.UwbBackgroundRangingService
 import com.example.uwbtest.util.MainDispatcherExtension
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.mockito.Mockito.mockConstruction
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 /**
  * RangingViewModel tests.
@@ -146,6 +159,97 @@ class RangingViewModelTest {
         assertThat(vm.uiState.value.history).isEmpty()
     }
 
+    // ── Replay across sessions ─────────────────────────────────
+
+    @Test
+    fun `new session - Failure from the previous session is not replayed`() = runTest {
+        bridge.emit(RangingState.Failure("UWB session expired"))
+
+        val vm = buildViewModel()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentState).isEqualTo(RangingState.Idle)
+        assertThat(vm.uiState.value.errorMessage).isNull()
+        assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNull()
+    }
+
+    @Test
+    fun `new session - Active from the previous session does not enter history`() = runTest {
+        bridge.emit(RangingState.Active(1.0f, null, null, 0L))
+
+        val vm = buildViewModel()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.history).isEmpty()
+    }
+
+    @Test
+    fun `attach to running session - latest state is replayed`() = runTest {
+        val active = RangingState.Active(1.0f, null, null, 0L)
+        bridge.setRunning(true)
+        bridge.emit(active)
+
+        val vm = buildViewModel()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentState).isEqualTo(active)
+    }
+
+    // ── Stopped from outside the screen ─────────────────────────
+
+    @Test
+    fun `Idle from the service - offers a new OOB exchange`() = runTest {
+        bridge.setRunning(true)
+        val vm = buildViewModel()
+        bridge.emit(RangingState.Active(1.0f, null, null, 0L))
+
+        bridge.emit(RangingState.Idle)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentState).isEqualTo(RangingState.Idle)
+        assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNotNull()
+    }
+
+    @Test
+    fun `Idle after stop from this screen - no prompt`() = runTest {
+        bridge.setRunning(true)
+        val vm = buildViewModel()
+
+        vm.stop()
+        bridge.emit(RangingState.Idle)
+        advanceUntilIdle()
+
+        assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNull()
+    }
+
+    // ── Ranging mode ───────────────────────────────────────────
+
+    @Test
+    fun `selected mode - is used by the next ViewModel to start`() {
+        buildViewModel().setRangingMode(RangingMode.BACKGROUND)
+
+        val vm = buildViewModel()
+
+        assertThat(vm.uiState.value.rangingMode).isEqualTo(RangingMode.BACKGROUND)
+        // Only the first ViewModel started the foreground service.
+        verify(mockContext, times(1)).startForegroundService(anyOrNull())
+        verify(mockContext, times(1)).startService(anyOrNull())
+    }
+
+    // ── Permission ─────────────────────────────────────────────
+
+    @Test
+    fun `start without UWB_RANGING permission - Failure and no service`() {
+        whenever(mockContext.checkSelfPermission(Manifest.permission.UWB_RANGING))
+            .thenReturn(PackageManager.PERMISSION_DENIED)
+
+        val vm = buildViewModel()
+
+        assertThat(vm.uiState.value.currentState).isInstanceOf(RangingState.Failure::class.java)
+        assertThat(vm.uiState.value.errorMessage).contains("UWB_RANGING")
+        verify(mockContext, never()).startForegroundService(anyOrNull())
+    }
+
     // ── Stop ───────────────────────────────────────────────────
 
     @Test
@@ -167,5 +271,34 @@ class RangingViewModelTest {
         vm.stop()
 
         assertThat(vm.uiState.value.currentState).isEqualTo(RangingState.Idle)
+    }
+
+    @Test
+    fun `stop - sends a single stop intent to the running service`() {
+        bridge.setRunning(true)
+        val vm = buildViewModel()
+
+        vm.stop()
+
+        verify(mockContext, times(1)).startService(anyOrNull())
+    }
+
+    @Test
+    fun `attach to running background session - stop targets the background service`() {
+        bridge.setRunning(true, RangingMode.BACKGROUND)
+        val targets = mutableMapOf<Any, Any?>()
+
+        mockConstruction(Intent::class.java) { intent, construction ->
+            targets[intent] = construction.arguments()[1]
+        }.use {
+            val vm = buildViewModel()
+            assertThat(vm.uiState.value.rangingMode).isEqualTo(RangingMode.BACKGROUND)
+
+            vm.stop()
+
+            val sent = argumentCaptor<Intent>()
+            verify(mockContext).startService(sent.capture())
+            assertThat(targets[sent.firstValue]).isEqualTo(UwbBackgroundRangingService::class.java)
+        }
     }
 }
