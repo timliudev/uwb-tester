@@ -3,6 +3,10 @@ package com.example.uwbtest.presentation.screen.ranging
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.Alignment
@@ -47,14 +52,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.presentation.component.UwbStatusBadge
+import com.example.uwbtest.presentation.util.asString
+import com.example.uwbtest.presentation.util.toUiMessage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val HISTORY_MAX_HEIGHT = 240.dp
+private val CANVAS_MAX_HEIGHT = 360.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,7 +76,7 @@ fun RangingScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val isExpanded = isExpandedLayout()
-    var showSessionExpiredDialog by remember { mutableStateOf(false) }
+    var showSessionExpiredDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.sessionExpiredEvent.collect { showSessionExpiredDialog = true }
@@ -101,6 +111,7 @@ fun RangingScreen(
         topBar = {
             TopAppBar(title = { Text(stringResource(R.string.ranging_title)) })
         },
+        bottomBar = { RangingActionBar(uiState, viewModel, onStop, onSessionExpired) },
     ) { innerPadding ->
         if (isExpanded) {
             Row(
@@ -111,17 +122,21 @@ fun RangingScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    RangingDataPanel(uiState, viewModel, onStop, listState, showCanvas = false)
+                    RangingDataPanel(uiState, viewModel, listState, showCanvas = false)
                 }
                 Card(modifier = Modifier.weight(1f)) {
                     UwbPositionCanvas(
                         currentActive = uiState.currentState as? RangingState.Active,
                         trail = uiState.history,
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(8.dp),
                     )
                 }
             }
@@ -130,10 +145,11 @@ fun RangingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                RangingDataPanel(uiState, viewModel, onStop, listState)
+                RangingDataPanel(uiState, viewModel, listState)
             }
         }
     }
@@ -143,7 +159,6 @@ fun RangingScreen(
 private fun ColumnScope.RangingDataPanel(
     uiState: RangingViewModel.UiState,
     viewModel: RangingViewModel,
-    onStop: () -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     showCanvas: Boolean = true,
 ) {
@@ -156,7 +171,7 @@ private fun ColumnScope.RangingDataPanel(
 
     val distance = active?.distanceMeters
     Text(
-        text = if (distance != null) "%.2f m".format(distance)
+        text = if (distance != null) stringResource(R.string.ranging_distance_value, distance)
                else stringResource(R.string.ranging_distance_placeholder),
         fontSize = 64.sp,
         fontFamily = FontFamily.Monospace,
@@ -174,10 +189,10 @@ private fun ColumnScope.RangingDataPanel(
         )
     }
 
-    if (uiState.errorMessage != null) {
+    uiState.errorReason?.let { reason ->
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = uiState.errorMessage,
+            text = reason.toUiMessage().asString(),
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
@@ -232,7 +247,10 @@ private fun ColumnScope.RangingDataPanel(
                 UwbPositionCanvas(
                     currentActive = active,
                     trail = uiState.history,
-                    modifier = Modifier.padding(8.dp),
+                    // Capped so the square canvas does not dwarf a landscape screen.
+                    modifier = Modifier
+                        .heightIn(max = CANVAS_MAX_HEIGHT)
+                        .padding(8.dp),
                 )
             }
         }
@@ -256,7 +274,8 @@ private fun ColumnScope.RangingDataPanel(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.weight(1f),
+        // Bounded: the parent scrolls vertically, so the list cannot be unbounded.
+        modifier = Modifier.heightIn(max = HISTORY_MAX_HEIGHT),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(uiState.history, key = { it.timestampMs }) { entry ->
@@ -264,28 +283,61 @@ private fun ColumnScope.RangingDataPanel(
         }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+}
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+@Composable
+private fun RangingActionBar(
+    uiState: RangingViewModel.UiState,
+    viewModel: RangingViewModel,
+    onStop: () -> Unit,
+    onNewExchange: () -> Unit,
+) {
+    val state = uiState.currentState
+    val newExchangeReason = uiState.newExchangeReason.takeIf { state is RangingState.Idle }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (uiState.currentState is RangingState.Disconnected ||
-            uiState.currentState is RangingState.Failure
-        ) {
-            OutlinedButton(
-                onClick = { viewModel.start() },
-                modifier = Modifier.weight(1f),
-            ) { Text(stringResource(R.string.action_retry)) }
+        if (newExchangeReason != null) {
+            Text(
+                text = stringResource(
+                    when (newExchangeReason) {
+                        NewExchangeReason.MODE_CHANGED -> R.string.ranging_mode_changed_message
+                        NewExchangeReason.SESSION_ENDED -> R.string.ranging_session_expired_message
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (state is RangingState.Disconnected || state is RangingState.Failure) {
+                OutlinedButton(
+                    onClick = { viewModel.start() },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.action_retry)) }
+            }
 
-        Button(
-            onClick = {
-                viewModel.stop()
-                onStop()
-            },
-            modifier = Modifier.weight(1f),
-        ) { Text(stringResource(R.string.action_stop)) }
+            if (newExchangeReason != null) {
+                // Nothing left to stop: this replaces Stop.
+                Button(
+                    onClick = onNewExchange,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.ranging_session_expired_confirm)) }
+            } else {
+                Button(
+                    onClick = {
+                        viewModel.stop()
+                        onStop()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.action_stop)) }
+            }
+        }
     }
 }
 
@@ -349,15 +401,22 @@ private fun HistoryRow(entry: RangingState.Active) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = if (entry.distanceMeters != null) "%.2f m".format(entry.distanceMeters) else "--",
+                text = if (entry.distanceMeters != null) {
+                    stringResource(R.string.ranging_distance_value, entry.distanceMeters)
+                } else {
+                    stringResource(R.string.ranging_distance_placeholder)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = FontFamily.Monospace,
             )
             Text(
                 text = buildString {
-                    entry.azimuthDegrees?.let { append("Az:%.1f°".format(it)) }
-                    entry.elevationDegrees?.let { if (isNotEmpty()) append("  "); append("El:%.1f°".format(it)) }
-                    if (isEmpty()) append("AoA N/A")
+                    entry.azimuthDegrees?.let { append(stringResource(R.string.ranging_azimuth_short, it)) }
+                    entry.elevationDegrees?.let {
+                        if (isNotEmpty()) append("  ")
+                        append(stringResource(R.string.ranging_elevation_short, it))
+                    }
+                    if (isEmpty()) append(stringResource(R.string.ranging_aoa_na))
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

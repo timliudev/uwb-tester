@@ -1,9 +1,11 @@
 package com.example.uwbtest.presentation.screen.oob
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.UwbDeviceInfo
 import com.example.uwbtest.domain.model.UwbRole
 import com.example.uwbtest.domain.usecase.GetLocalAddressUseCase
+import com.example.uwbtest.presentation.util.UiMessage
 import com.example.uwbtest.util.MainDispatcherExtension
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -99,7 +101,8 @@ class OobExchangeViewModelTest {
         val vm = buildViewModel(isController = true)
 
         assertThat(vm.uiState.value.isLoadingAddress).isFalse()
-        assertThat(vm.uiState.value.addressError).isEqualTo("無法取得本機地址：nope")
+        assertThat(vm.uiState.value.addressError)
+            .isEqualTo(UiMessage(R.string.oob_error_local_address, listOf("nope")))
         assertThat(vm.uiState.value.localDeviceInfo).isNull()
     }
 
@@ -130,7 +133,20 @@ class OobExchangeViewModelTest {
 
         vm.onPeerAddressChanged("A1:B2:C3")
 
-        assertThat(vm.uiState.value.peerAddressError).isNotNull()
+        assertThat(vm.uiState.value.peerAddressError)
+            .isEqualTo(UiMessage(R.string.oob_error_peer_address))
+    }
+
+    @Test
+    fun `onPeerAddressChanged - rejects a single byte address`() = runTest {
+        whenever(getLocalAddress(any())).thenReturn(Result.success(controllerDeviceInfo))
+        val vm = buildViewModel()
+
+        vm.onPeerAddressChanged("A1")
+
+        assertThat(vm.uiState.value.peerAddressError)
+            .isEqualTo(UiMessage(R.string.oob_error_peer_address))
+        assertThat(vm.uiState.value.canProceed).isFalse()
     }
 
     @Test
@@ -183,7 +199,94 @@ class OobExchangeViewModelTest {
 
         vm.onSessionKeyChanged("0102")
 
-        assertThat(vm.uiState.value.sessionKeyError).isNotNull()
+        assertThat(vm.uiState.value.sessionKeyError)
+            .isEqualTo(UiMessage(R.string.oob_error_session_key))
+    }
+
+    @Test
+    fun `channel - accepts every supported value`() = runTest {
+        whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
+        val vm = buildViewModel(isController = false)
+        vm.onPeerAddressChanged("A1:B2")
+        vm.onSessionKeyChanged("0102030405060708")
+
+        listOf(5, 6, 8, 9, 10, 12, 13, 14).forEach {
+            vm.onChannelChanged("$it")
+            assertThat(vm.uiState.value.channelError).isNull()
+            assertThat(vm.uiState.value.canProceed).isTrue()
+        }
+    }
+
+    @Test
+    fun `channel - rejects unsupported values and blocks proceeding`() = runTest {
+        whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
+        val vm = buildViewModel(isController = false)
+        vm.onPeerAddressChanged("A1:B2")
+        vm.onSessionKeyChanged("0102030405060708")
+
+        listOf("0", "7", "11", "15", "99999999999").forEach {
+            vm.onChannelChanged(it)
+            assertThat(vm.uiState.value.channelError?.resId).isEqualTo(R.string.oob_error_channel)
+            assertThat(vm.uiState.value.canProceed).isFalse()
+        }
+    }
+
+    @Test
+    fun `preamble - accepts every supported value`() = runTest {
+        whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
+        val vm = buildViewModel(isController = false)
+        vm.onPeerAddressChanged("A1:B2")
+        vm.onSessionKeyChanged("0102030405060708")
+
+        ((9..12) + (25..32)).forEach {
+            vm.onPreambleChanged("$it")
+            assertThat(vm.uiState.value.preambleError).isNull()
+            assertThat(vm.uiState.value.canProceed).isTrue()
+        }
+    }
+
+    @Test
+    fun `preamble - rejects unsupported values and blocks proceeding`() = runTest {
+        whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
+        val vm = buildViewModel(isController = false)
+        vm.onPeerAddressChanged("A1:B2")
+        vm.onSessionKeyChanged("0102030405060708")
+
+        listOf("8", "13", "24", "33").forEach {
+            vm.onPreambleChanged(it)
+            assertThat(vm.uiState.value.preambleError?.resId).isEqualTo(R.string.oob_error_preamble)
+            assertThat(vm.uiState.value.canProceed).isFalse()
+        }
+    }
+
+    @Test
+    fun `channel and preamble - empty shows no error but blocks proceeding`() = runTest {
+        whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
+        val vm = buildViewModel(isController = false)
+        vm.onPeerAddressChanged("A1:B2")
+        vm.onSessionKeyChanged("0102030405060708")
+
+        vm.onChannelChanged("")
+        assertThat(vm.uiState.value.channelError).isNull()
+        assertThat(vm.uiState.value.canProceed).isFalse()
+
+        vm.onChannelChanged("9")
+        vm.onPreambleChanged("")
+        assertThat(vm.uiState.value.preambleError).isNull()
+        assertThat(vm.uiState.value.canProceed).isFalse()
+    }
+
+    @Test
+    fun `channel and preamble - controller values from the library are never rejected`() = runTest {
+        whenever(getLocalAddress(true)).thenReturn(
+            Result.success(controllerDeviceInfo.copy(channelNumber = 7, preambleIndex = 40))
+        )
+        val vm = buildViewModel(isController = true)
+        vm.onPeerAddressChanged("A1:B2")
+
+        assertThat(vm.uiState.value.channelError).isNull()
+        assertThat(vm.uiState.value.preambleError).isNull()
+        assertThat(vm.uiState.value.canProceed).isTrue()
     }
 
     @Test
@@ -291,13 +394,54 @@ class OobExchangeViewModelTest {
     }
 
     @Test
-    fun `onQrScanned - ignores invalid QR content silently`() = runTest {
+    fun `onQrScanned - reports unparseable QR content and keeps fields`() = runTest {
+        whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
+        val vm = buildViewModel(isController = false)
+        vm.onPeerAddressChanged("A1:B2")
+
+        listOf("not-a-valid-qr", "", """{"addr":"zz"}""").forEach {
+            vm.onScanStarted()
+            vm.onQrScanned(it)
+            assertThat(vm.uiState.value.scanError).isEqualTo(ScanError.InvalidContent)
+            assertThat(vm.uiState.value.peerAddressHex).isEqualTo("A1:B2")
+        }
+    }
+
+    @Test
+    fun `onQrScanned - valid QR clears a previous scan error`() = runTest {
+        whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
+        val vm = buildViewModel(isController = false)
+        vm.onQrScanned("garbage")
+
+        vm.onQrScanned("""{"addr":"A1:B2"}""")
+
+        assertThat(vm.uiState.value.scanError).isNull()
+    }
+
+    @Test
+    fun `onQrScanned - controller keeps its own channel and preamble`() = runTest {
+        whenever(getLocalAddress(true)).thenReturn(Result.success(controllerDeviceInfo))
+        val vm = buildViewModel(isController = true)
+
+        vm.onQrScanned("""{"addr":"C3:D4","ch":7,"pr":99}""")
+
+        assertThat(vm.uiState.value.channelNumber).isEqualTo("9")
+        assertThat(vm.uiState.value.preambleIndex).isEqualTo("10")
+        assertThat(vm.uiState.value.canProceed).isTrue()
+    }
+
+    @Test
+    fun `onScanFailed - sets the error and onScanStarted clears it`() = runTest {
         whenever(getLocalAddress(false)).thenReturn(Result.success(controleeDeviceInfo))
         val vm = buildViewModel(isController = false)
 
-        vm.onQrScanned("not-a-valid-qr")
+        ScanError.entries.forEach {
+            vm.onScanFailed(it)
+            assertThat(vm.uiState.value.scanError).isEqualTo(it)
+        }
 
-        assertThat(vm.uiState.value.peerAddressHex).isEmpty()
+        vm.onScanStarted()
+        assertThat(vm.uiState.value.scanError).isNull()
     }
 
     @Test

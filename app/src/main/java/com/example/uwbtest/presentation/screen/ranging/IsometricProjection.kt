@@ -24,16 +24,26 @@ fun toWorldPosition(
     )
 }
 
+/**
+ * Isometric view from behind and above the local device: forward (+Z, out of the back of the
+ * phone) goes up-right and right (+X, positive azimuth) goes down-right.
+ *
+ * World axes (X right, Y up, Z forward) are left-handed; the signs below keep right clockwise
+ * from forward when seen from above, so the picture is not mirrored. A positive [rotationRad]
+ * turns the scene clockwise, matching the sense of a screen rotation gesture.
+ *
+ * Screen Y grows downwards.
+ */
 fun WorldPosition.toScreenPoint(
     rotationRad: Float = 0f,
     scale: Float = 1f,
 ): ScreenPoint {
     val cosR = cos(rotationRad)
     val sinR = sin(rotationRad)
-    val rx = (x * cosR - z * sinR)
-    val rz = (x * sinR + z * cosR)
+    val rx = (x * cosR + z * sinR)
+    val rz = (z * cosR - x * sinR)
     return ScreenPoint(
-        x = (rx - rz) * ISO_COS * scale,
-        y = (rx + rz) * ISO_SIN * scale - y * scale,
+        x = (rx + rz) * ISO_COS * scale,
+        y = (rx - rz) * ISO_SIN * scale - y * scale,
     )
 }

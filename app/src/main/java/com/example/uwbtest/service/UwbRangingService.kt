@@ -11,10 +11,12 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.example.uwbtest.R
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.usecase.StartRangingUseCase
 import com.example.uwbtest.presentation.MainActivity
 import com.example.uwbtest.presentation.screen.oob.OobParamsHolder
+import com.example.uwbtest.presentation.screen.ranging.RangingMode
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,11 +65,11 @@ class UwbRangingService : LifecycleService() {
         rangingJob?.cancel()
         releaseWakeLock()
 
-        bridge.setRunning(true)
+        bridge.setRunning(true, RangingMode.FOREGROUND_SERVICE)
         acquireWakeLock()
 
         val params = OobParamsHolder.params ?: run {
-            lifecycleScope.launch { bridge.emit(RangingState.Failure("OobParams not found")) }
+            lifecycleScope.launch { bridge.emit(RangingState.Failure(FailureReason.MissingOobParams)) }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -81,6 +83,9 @@ class UwbRangingService : LifecycleService() {
                     stopSelf()
                 }
             }
+            // The flow can also complete without a terminal state; don't outlive it.
+            // onDestroy() then tells the screen that the session ended.
+            stopSelf()
         }
 
         // START_NOT_STICKY: if the process is killed, do not restart — OobParamsHolder
@@ -89,7 +94,7 @@ class UwbRangingService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        bridge.setRunning(false)
+        bridge.endSession()
         rangingJob?.cancel()
         releaseWakeLock()
         super.onDestroy()
@@ -98,6 +103,8 @@ class UwbRangingService : LifecycleService() {
     private fun stopRanging() {
         bridge.setRunning(false)
         rangingJob?.cancel()
+        // Tell the screen, otherwise it keeps showing the last Active distance.
+        bridge.tryEmit(RangingState.Idle)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

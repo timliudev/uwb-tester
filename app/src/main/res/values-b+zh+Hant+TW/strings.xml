@@ -27,6 +27,7 @@
     <string name="capability_waiting_permission">等待授予權限…</string>
     <string name="capability_checking">正在檢查 UWB 可用性…</string>
     <string name="capability_permission_denied">UWB_RANGING 權限遭拒。請至設定中授予此權限。</string>
+    <string name="capability_open_settings">開啟應用程式設定</string>
     <string name="capability_android13_warning">偵測到 Android 13。若測距失敗，請嘗試在 OOB 畫面中開啟「位元組反轉」功能。</string>
 
     <!-- Device info card -->
@@ -92,9 +93,25 @@
     <string name="oob_reverse_bytes_desc">對端地址位元組序反轉（Android 13 偵錯工具）</string>
     <string name="oob_start_ranging">開始測距</string>
 
+    <string name="oob_error_local_address">無法取得本機地址：%1$s</string>
+    <string name="oob_error_peer_address">格式應為 XX:XX（2 bytes hex）</string>
+    <string name="oob_error_session_key">Session Key 必須為 16 個十六進位字元（= 8 bytes）</string>
+    <string name="oob_error_channel">不支援的信道，可用值：%1$s</string>
+    <string name="oob_error_preamble">不支援的前導碼，可用值：%1$s</string>
+    <string name="oob_qr_invalid">無法辨識此 QR Code，請掃描另一台裝置上顯示的 QR Code</string>
+    <string name="oob_qr_scanner_failed">QR Code 掃描失敗，請重試或手動輸入</string>
+    <string name="oob_qr_permission_missing">掃描 QR Code 需要相機權限</string>
+    <string name="oob_open_app_settings">開啟應用程式設定</string>
+    <string name="cd_qr_code">QR Code</string>
+    <string name="clip_label_uwb_address">UWB 地址</string>
+    <string name="clip_label_capability_report">UWB 能力報告</string>
+
     <!-- Ranging screen -->
     <string name="ranging_title">UWB 測距</string>
     <string name="ranging_distance_placeholder">--</string>
+    <string name="ranging_distance_value">%1$.2f m</string>
+    <string name="ranging_azimuth_short">方位角:%1$.1f°</string>
+    <string name="ranging_elevation_short">仰角:%1$.1f°</string>
     <string name="ranging_azimuth">方位角</string>
     <string name="ranging_elevation">仰角</string>
     <string name="ranging_aoa_na">無 AoA</string>
@@ -111,6 +128,7 @@
     <string name="about_apache2">Apache 2.0</string>
     <string name="about_mit">MIT</string>
     <string name="about_desc">用於測試兩台 Android 裝置之間 UWB（超寬頻）測距的開發者工具。</string>
+    <string name="about_version_via_bom">（由 BOM 管理）</string>
     <string name="about_menu_item">關於</string>
 
     <!-- Log Viewer screen -->
@@ -142,6 +160,7 @@
     <string name="ranging_mode_foreground">前台服務</string>
     <string name="ranging_mode_background">背景模式（實驗性）</string>
     <string name="ranging_mode_background_warning">背景模式可能隨時被系統終止。如需穩定測距請使用前台服務。</string>
+    <string name="ranging_mode_changed_message">測距已停止。重新交換 OOB 後才會套用新模式。</string>
 
     <!-- Foreground service notification -->
     <string name="notif_channel_name">UWB 測距</string>
@@ -160,4 +179,19 @@
     <string name="status_active">測距中</string>
     <string name="status_disconnected">已斷線</string>
     <string name="status_failure">失敗</string>
+
+    <!-- Errors and unavailable reasons -->
+    <string name="error_unknown">未知的錯誤</string>
+    <string name="error_unexpected">非預期的錯誤：%1$s</string>
+    <string name="error_permission_not_granted">尚未授予 UWB_RANGING 權限。</string>
+    <string name="error_session_expired">UWB 工作階段已過期，請返回 OOB 交換步驟以建立新的連線。</string>
+    <string name="error_missing_oob_params">缺少 OOB 參數，請返回 OOB 交換步驟以建立新的連線。</string>
+    <string name="error_ranging">測距錯誤：%1$s</string>
+    <string name="failure_unknown">不明原因的失敗（代碼：%1$d）</string>
+    <string name="failure_stopped_by_request">依要求停止（代碼：%1$d）</string>
+    <string name="failure_system_policy">因系統政策停止（可能受國碼限制）（代碼：%1$d）</string>
+    <string name="failure_generic">失敗（代碼：%1$d）</string>
+    <string name="unavailable_no_hardware">此裝置未偵測到 UWB 硬體。</string>
+    <string name="unavailable_software">裝置具備 UWB 硬體，但軟體層無法使用。請嘗試：設定 → 連線 → 超寬頻 (UWB)。</string>
+    <string name="unavailable_disabled">UWB 已在韌體或系統層級停用：%1$s</string>
 </resources>

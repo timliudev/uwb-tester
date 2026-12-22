@@ -4,6 +4,7 @@ import androidx.core.uwb.RangingMeasurement
 import androidx.core.uwb.RangingPosition
 import androidx.core.uwb.RangingResult
 import androidx.core.uwb.UwbDevice
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -92,38 +93,13 @@ class RangingResultMapperTest {
     }
 
     @Test
-    fun `RangingResultFailure reason 0 maps to unknown failure message`() {
-        val result = RangingResult.RangingResultFailure(dummyDevice, reason = 0)
+    fun `RangingResultFailure keeps the reason code`() {
+        listOf(0, 1, 3, 99).forEach { code ->
+            val result = RangingResult.RangingResultFailure(dummyDevice, reason = code)
 
-        val state = mapper.map(result) as RangingState.Failure
+            val state = mapper.map(result)
 
-        assertThat(state.reason).isEqualTo("Unknown failure (code: 0)")
-    }
-
-    @Test
-    fun `RangingResultFailure reason 1 maps to stopped by request message`() {
-        val result = RangingResult.RangingResultFailure(dummyDevice, reason = 1)
-
-        val state = mapper.map(result) as RangingState.Failure
-
-        assertThat(state.reason).isEqualTo("Stopped by request (code: 1)")
-    }
-
-    @Test
-    fun `RangingResultFailure reason 3 maps to system policy message`() {
-        val result = RangingResult.RangingResultFailure(dummyDevice, reason = 3)
-
-        val state = mapper.map(result) as RangingState.Failure
-
-        assertThat(state.reason).isEqualTo("Stopped by system policy (possible country code restriction) (code: 3)")
-    }
-
-    @Test
-    fun `RangingResultFailure unknown reason code maps to generic failure message`() {
-        val result = RangingResult.RangingResultFailure(dummyDevice, reason = 99)
-
-        val state = mapper.map(result) as RangingState.Failure
-
-        assertThat(state.reason).isEqualTo("Failure (code: 99)")
+            assertThat(state).isEqualTo(RangingState.Failure(FailureReason.SessionFailure(code)))
+        }
     }
 }

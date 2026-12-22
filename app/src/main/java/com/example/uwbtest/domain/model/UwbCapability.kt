@@ -14,7 +14,7 @@ package com.example.uwbtest.domain.model
 data class UwbCapability(
     val hardwarePresent: Boolean,
     val isAvailable: Boolean,
-    val unavailableReason: String? = null,
+    val unavailableReason: UnavailableReason? = null,
     val isAndroid13OrLower: Boolean = false,
     val rangingCapabilities: UwbRangingCapabilities? = null,
 ) {

@@ -3,16 +3,20 @@ package com.example.uwbtest.presentation.screen.logviewer
 import android.content.Intent
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
@@ -41,7 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.LogEntry
@@ -103,99 +107,111 @@ fun LogViewerScreen(
             )
         },
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // ── Search ─────────────────────────────────────────
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = viewModel::onSearchChanged,
-                label = { Text(stringResource(R.string.log_search_hint)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                singleLine = true,
-            )
-
-            // ── Level filter chips ──────────────────────────────
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                LogViewerViewModel.LevelFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = uiState.filter == filter,
-                        onClick = { viewModel.onFilterChanged(filter) },
-                        label = { Text(stringResource(filter.labelRes), style = MaterialTheme.typography.labelSmall) },
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "${uiState.filtered.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                )
-            }
-
-            // ── Log entries ────────────────────────────────────
-            if (uiState.filtered.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        stringResource(R.string.log_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    items(uiState.filtered) { entry ->
-                        LogEntryRow(entry)
-                    }
-                }
-            }
-
-            // ── Logcat section (if captured) ───────────────────
-            uiState.logcatText?.let { logcat ->
-                Card(
+            // A share of the available height, so the log list keeps room on short screens too.
+            val logcatMaxHeight = maxHeight * LOGCAT_HEIGHT_FRACTION
+            Column(modifier = Modifier.fillMaxSize()) {
+                // ── Search ─────────────────────────────────────────
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::onSearchChanged,
+                    label = { Text(stringResource(R.string.log_search_hint)) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(8.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    singleLine = true,
+                )
+
+                // ── Level filter chips ──────────────────────────────
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    LogViewerViewModel.LevelFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = uiState.filter == filter,
+                            onClick = { viewModel.onFilterChanged(filter) },
+                            label = { Text(stringResource(filter.labelRes), style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     Text(
-                        text = stringResource(R.string.log_logcat_section),
+                        "${uiState.filtered.size}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically),
                     )
-                    Text(
-                        text = logcat.takeLast(3000),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(8.dp),
-                    )
+                }
+
+                // ── Log entries ────────────────────────────────────
+                if (uiState.filtered.isEmpty()) {
+                    // weight, not fillMaxSize: leave room for the logcat card below.
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            stringResource(R.string.log_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(uiState.filtered) { entry ->
+                            LogEntryRow(entry)
+                        }
+                    }
+                }
+
+                // ── Logcat section (if captured) ───────────────────
+                uiState.logcatText?.let { logcat ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = logcatMaxHeight)
+                            .padding(8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.log_logcat_section),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                        )
+                        Text(
+                            text = logcat.takeLast(3000),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            // reverseScrolling: opens at the newest lines, at the bottom.
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState(), reverseScrolling = true)
+                                .padding(8.dp),
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+private const val LOGCAT_HEIGHT_FRACTION = 0.4f
 
 // DateTimeFormatter is immutable and thread-safe (unlike SimpleDateFormat).
 private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")

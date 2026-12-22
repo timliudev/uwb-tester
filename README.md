@@ -4,9 +4,9 @@
 
 # UWB Tester
 
-[![Android](https://img.shields.io/badge/Platform-Android%2012%2B-green)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-blueviolet)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.04.01-blue)](https://developer.android.com/jetpack/compose)
+[![Android](https://img.shields.io/badge/Platform-Android%2013%2B-green)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-blueviolet)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.05.01-blue)](https://developer.android.com/jetpack/compose)
 [![UWB](https://img.shields.io/badge/androidx.core.uwb-1.0.0-orange)](https://developer.android.com/jetpack/androidx/releases/core-uwb)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
 
@@ -58,10 +58,16 @@ This project started as a way to explore UWB technology for an upcoming IoT side
 - ✅ QR Code 輔助 OOB 參數交換
 - ✅ 即時距離（公尺）、方位角（Azimuth）、仰角（Elevation）顯示
 - ✅ Android 13 byte-order debug 工具
+- ✅ XYZ 3D 等角（isometric）視覺化：`UwbPositionCanvas` 依距離 + 方位角 + 仰角換算 XYZ，雙指旋轉，範圍依距離自動切換（5／10／20／50／100 m）
+- ✅ 前景服務測距（`UwbRangingService`）；裝置支援時可選純背景測距（`UwbBackgroundRangingService`）
+- ✅ 內建記錄收集與 Log Viewer（記憶體保留最近 500 筆，可篩選、分享）
+- ✅ About 畫面（版本、依賴與授權、Repo 連結）
+- ✅ App 語言切換（English / 繁體中文，系統「應用程式語言」設定；記錄與可複製的診斷報告固定為英文）
+- ✅ Material 3 響應式版面（寬度 ≥ 840dp 切換為展開式佈局）
 
 This project is a learning-focused Android UWB sample covering:
 capability checks, dual-role ranging (Controller/Controlee), manual and QR Code OOB exchange,
-and real-time distance/AoA display. Includes a byte-reversal debug toggle for Android 13 address byte-order issues.
+real-time distance/AoA display, an XYZ isometric 3D view, foreground-service ranging, an in-app log viewer, an About screen, and per-app language (English / Traditional Chinese). Includes a byte-reversal debug toggle for Android 13 address byte-order issues.
 
 > ⚠️ **雙機驗證狀態**：目前開發者僅有一台可用 UWB 的裝置（SM-S9180），**尚未完成雙機實際測距驗證**。App 已可正常開啟至 OOB Exchange 頁面，但 ranging 端對端流程尚待雙機環境確認。
 >
@@ -107,6 +113,12 @@ UWB 本身不處理裝置探索，需透過其他管道（本 App 支援手動�
 |:---:|:---:|
 | <img src="docs/img/03_step3_oob_controller.jpg" width="240" alt="Step3 Controller"/> | <img src="docs/img/04_step3_oob_controlee.jpg" width="240" alt="Step3 Controlee"/> |
 
+**輸入限制：**
+
+- Peer Address 必須是 2 bytes（`XX:XX`）。
+- Channel：5、6、8、9、10、12、13、14；Preamble：9–12、25–32。Controller 由系統函式庫回報的值一律接受。
+- Controller 掃描 QR Code 時不套用對方的 Channel／Preamble（以自己的 session scope 為準）。
+
 **交換步驟：**
 
 | 步驟 | Controller 端 | Controlee 端 |
@@ -124,7 +136,16 @@ UWB 本身不處理裝置探索，需透過其他管道（本 App 支援手動�
 
 ### Step 4 — Ranging（測距）
 
-雙機同時開始後，畫面顯示即時距離（公尺）、Azimuth 方位角、Elevation 仰角。
+雙機同時開始後，畫面顯示即時距離（公尺）、Azimuth 方位角、Elevation 仰角，並以 XYZ 3D 等角圖呈現對端位置（雙指旋轉；單指仍可捲動畫面）。
+
+- 測距預設以前景服務執行（含通知），App 切到背景仍持續；若裝置回報支援背景測距，畫面會出現模式選擇，可改用純背景模式（可能被系統回收，畫面有警告）。
+- UWB session scope 只能使用一次：切換測距模式、從通知停止或系統結束服務後，需按「重新交換 OOB」建立新的 session。
+
+### 其他畫面（Other Screens）
+
+- **Log Viewer**：從 Capability Check 畫面 TopAppBar 進入，檢視 App 內記錄（最近 500 筆），可篩選等級並分享，免接 ADB。
+- **About**：同樣由 Capability Check TopAppBar 進入，顯示版本、依賴清單與授權。
+- **語言**：在系統「設定 → 應用程式 → UWB Tester → 語言」切換 English / 繁體中文（`locales_config.xml`）。
 
 > 📝 此步驟尚待雙機環境驗證。
 
@@ -133,12 +154,12 @@ UWB 本身不處理裝置探索，需透過其他管道（本 App 支援手動�
 ## 裝置需求 / Device Requirements
 
 **最低需求 / Minimum Requirements**
-- `minSdk = 31`（Android 12）— `UWB_RANGING` 執行期權限的最低版本
+- `minSdk = 33`（Android 13）— 完整 UWB 支援與 App 專屬語言設定
 - UWB 硬體（`PackageManager.FEATURE_UWB`）
-- 前景模式使用（Android 13 及以下不支援背景測距）
+- 前景服務測距；背景測距僅限裝置回報支援者（Android 13 不支援）
 - 兩支支援 UWB 的裝置，分別擔任 Controller 與 Controlee 角色
 
-> **Android 12+ badge 的意思是**：App 最低可安裝於 Android 12。但 UWB 能否使用還需另外三層條件：硬體存在、系統 API 可用（`UwbManager.isAvailable()`）、執行期權限授予。Android 版本本身不保證 UWB 可用。
+> **Android 13+ badge 的意思是**：App 最低可安裝於 Android 13。但 UWB 能否使用還需另外三層條件：硬體存在、系統 API 可用（`UwbManager.isAvailable()`）、執行期權限授予。Android 版本本身不保證 UWB 可用。
 
 **已知支援 UWB 的 Samsung 機型（非完整清單）**
 
@@ -164,23 +185,27 @@ UWB 本身不處理裝置探索，需透過其他管道（本 App 支援手動�
 
 | 類別 | 套件 | 版本 |
 |---|---|---|
-| 語言 | Kotlin | 2.2.10 |
-| UI | Jetpack Compose BOM | 2026.04.01 |
-| 導航 | Navigation Compose | 2.8.9 |
-| DI | Hilt | 2.56.2 |
-| 非同步 | Kotlin Coroutines + StateFlow | 1.9.0 |
+| 語言 | Kotlin | 2.3.21 |
+| UI | Jetpack Compose BOM（Material 3 + Material 3 Adaptive）| 2026.05.01 |
+| 導航 | Navigation Compose | 2.9.8 |
+| DI | Hilt | 2.59.2 |
+| 非同步 | Kotlin Coroutines + StateFlow | 1.11.0 |
+| 生命週期 | AndroidX Lifecycle（含 lifecycle-service）| 2.10.0 |
 | **UWB** | **androidx.core.uwb** | **1.0.0** |
-| QR Code | zxing-android-embedded | 4.3.0 |
+| QR Code 產生 | qrcode-kotlin | 4.5.0 |
+| QR Code 掃描 | quickie（unbundled）| 1.11.0 |
 | Build | Android Gradle Plugin | 9.2.1 |
-| Code gen | KSP | 2.3.2 |
+| Code gen | KSP | 2.3.8 |
 
 **SDK 版本 / SDK Versions**
 
 | 項目 | 版本 |
 |---|---|
 | `compileSdk` | 36（Android 16）|
-| `targetSdk` | 35（Android 15）|
-| `minSdk` | 31（Android 12）|
+| `targetSdk` | 36（Android 16）|
+| `minSdk` | 33（Android 13）|
+
+**APK 瘦身**：release 啟用 `isMinifyEnabled` + `isShrinkResources`，並以 `resourceConfigurations` 僅保留 `en` 與 `zh-Hant-TW` 資源。
 
 ---
 
@@ -213,6 +238,9 @@ UWB 本身不處理裝置探索，需透過其他管道（本 App 支援手動�
 │  └────────────────────┘  └──────────────────────────┘  │
 ├─────────────────────────────────────────────────────────┤
 │  di/  UwbModule（Hilt 黏合上下層）                      │
+├─────────────────────────────────────────────────────────┤
+│  service/  前景／背景測距 Service + RangingServiceBridge │
+│  util/     AppLogger（記憶體記錄緩衝）                   │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -222,7 +250,8 @@ UWB 本身不處理裝置探索，需透過其他管道（本 App 支援手動�
 |---|---|---|
 | domain | 業務規則（狀態機轉換、資料模型）| 純 JUnit，不需 Android 環境 |
 | data | UWB API 呼叫、錯誤轉換、scope 管理 | Mockito mock UwbManagerWrapper |
-| presentation | UI 狀態渲染、使用者互動 | ComposeTest / 快照測試 |
+| presentation | UI 狀態渲染、使用者互動、3D 投影數學（`IsometricProjection`）| ViewModel 單元測試 / ComposeTest |
+| service | 測距前景／背景 Service、與 UI 的橋接 | 純 JVM 測試 Bridge |
 
 ---
 
@@ -376,26 +405,26 @@ Ultra Wideband（超寬帶）是一種短距離無線通訊技術，透過極短
 
 ## 單元測試 / Unit Testing
 
-測試套件位於 [`feature/unit-tests`](https://github.com/timliucode/uwb-tester/tree/feature/unit-tests) 分支，共 **100 個 JVM 測試**全數通過。
+JVM 單元測試位於 `app/src/test`，以 `./gradlew test` 執行（目前共 219 個 `@Test`）。
 
 ### 測試框架
 
 | 套件 | 版本 | 用途 |
 |---|---|---|
-| JUnit4 | 4.13.2 | 基礎測試框架 |
-| Mockito-Kotlin | 5.4.0 | Mock 依賴 |
-| Turbine | 1.2.0 | Flow 測試 |
-| Truth | 1.4.4 | 斷言 |
-| Coroutines Test | 1.9.0 | 協程測試 |
-| Arch Core Testing | 2.2.0 | LiveData/ViewModel |
-| Robolectric | 4.14.1 | Build.* 靜態欄位初始化 |
+| JUnit Jupiter | 6.1.0 | 基礎測試框架 |
+| Mockito-Kotlin | 6.3.0 | Mock 依賴 |
+| Turbine | 1.2.1 | Flow 測試 |
+| Truth | 1.4.5 | 斷言 |
+| Coroutines Test | 1.11.0 | 協程測試 |
 
 ### 測試涵蓋範圍
 
-- **Domain model**：UwbDeviceInfo, RangingState, UwbCapability, OobParams
+- **Domain model**：UwbDeviceInfo, RangingState, UwbCapability, UwbRangingCapabilities, OobParams, LogEntry, UwbCapabilityStore
 - **Domain usecase**：CheckUwbCapability, GetLocalAddress, StartRanging
-- **Data**：RangingResultMapper
-- **Presentation ViewModel**：CapabilityCheck, OobExchange, Ranging
+- **Data**：RangingResultMapper, UwbRepositoryImpl（能力檢查、scope 生命週期）
+- **Service / Util**：RangingServiceBridge, AppLogger
+- **Presentation util**：IsometricProjection（3D 投影）, RangeScale, QrCodeUtils, ReasonMessages, PermanentDenialTracker
+- **Presentation ViewModel**：CapabilityCheck, OobExchange, Ranging, LogViewer
 
 ### 執行測試
 
@@ -420,7 +449,7 @@ Ultra Wideband（超寬帶）是一種短距離無線通訊技術，透過極短
 | 項目 | 說明 |
 |---|---|
 | 雙機驗證 | 目前僅有一台可用 UWB 裝置，端對端 ranging 流程尚未雙機驗證 |
-| 背景測距 | Android 13（Note20 Ultra）不支援背景 UWB ranging |
+| 背景測距 | 僅裝置回報支援時可選純背景模式；Android 13（Note20 Ultra）不支援，且背景 Service 可能被系統回收 |
 | Static STS | Session Key 為靜態，僅適合學習用途；生產環境應使用 Dynamic STS（需 FiRa 認證）|
 | OOB 機制 | 本 App 使用手動複製貼上與 QR Code；真實 App 應透過 BLE 自動交換 |
 | 多裝置 ranging | 目前僅支援兩裝置一對一 ranging |
@@ -442,14 +471,27 @@ app/src/main/java/com/example/uwbtest/
 │   ├── model/
 │   │   ├── UwbCapability.kt      裝置 UWB 能力描述
 │   │   ├── RangingState.kt       Ranging 狀態機（sealed interface）
+│   │   ├── FailureReason.kt      測距失敗原因（由 UI 在地化）
+│   │   ├── UnavailableReason.kt  UWB 不可用原因（由 UI 在地化）
 │   │   ├── UwbDeviceInfo.kt      本機地址 + 角色資訊
-│   │   └── OobParams.kt          OOB 交換的參數集合
+│   │   ├── OobParams.kt          OOB 交換的參數集合
+│   │   ├── UwbRangingCapabilities.kt 測距能力（含背景測距支援）
+│   │   ├── UwbCapabilityStore.kt 能力快取
+│   │   └── LogEntry.kt           記錄項目
 │   ├── repository/
 │   │   └── UwbRepository.kt      抽象介面
 │   └── usecase/
 │       ├── CheckUwbCapabilityUseCase.kt
 │       ├── GetLocalAddressUseCase.kt
 │       └── StartRangingUseCase.kt
+│
+├── service/
+│   ├── UwbRangingService.kt           前景服務測距
+│   ├── UwbBackgroundRangingService.kt 純背景測距
+│   └── RangingServiceBridge.kt        Service ↔ ViewModel 橋接
+│
+├── util/
+│   └── AppLogger.kt              記憶體記錄緩衝（最近 500 筆）
 │
 ├── data/                         ← 唯一接觸 androidx.core.uwb.* 的層
 │   ├── uwb/
@@ -468,9 +510,14 @@ app/src/main/java/com/example/uwbtest/
     │   ├── capability/           Screen 1：UWB 能力檢查
     │   ├── roleselect/           Screen 2：角色選擇
     │   ├── oob/                  Screen 3：OOB 參數交換
-    │   └── ranging/              Screen 4：測距結果
+    │   ├── ranging/              Screen 4：測距結果（含 UwbPositionCanvas、IsometricProjection 3D 視覺化）
+    │   ├── logviewer/            Log Viewer：記錄檢視
+    │   └── about/                About：版本與授權
+    ├── screen/WindowAdaptive.kt  響應式（≥840dp 展開式）判斷
+    ├── util/                     QR 內容解析、原因 → 在地化字串對應
     └── component/
         ├── PermissionHandler.kt  可重用的權限申請元件
+        ├── PermanentDenialTracker.kt  區分「關掉對話框」與「不再詢問」
         └── UwbStatusBadge.kt     顏色狀態徽章
 ```
 

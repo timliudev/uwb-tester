@@ -4,9 +4,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.usecase.StartRangingUseCase
 import com.example.uwbtest.presentation.screen.oob.OobParamsHolder
+import com.example.uwbtest.presentation.screen.ranging.RangingMode
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,12 +58,12 @@ class UwbBackgroundRangingService : Service() {
         rangingJob?.cancel()
 
         val params = OobParamsHolder.params ?: run {
-            scope.launch { bridge.emit(RangingState.Failure("OobParams not found")) }
+            scope.launch { bridge.emit(RangingState.Failure(FailureReason.MissingOobParams)) }
             stopSelf()
             return START_NOT_STICKY
         }
 
-        bridge.setRunning(true)
+        bridge.setRunning(true, RangingMode.BACKGROUND)
 
         rangingJob = scope.launch {
             startRanging(params).collect { state ->
@@ -71,13 +73,16 @@ class UwbBackgroundRangingService : Service() {
                     stopSelf()
                 }
             }
+            // The flow can also complete without a terminal state; don't outlive it.
+            // onDestroy() then tells the screen that the session ended.
+            stopSelf()
         }
 
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        bridge.setRunning(false)
+        bridge.endSession()
         scope.cancel()
         super.onDestroy()
     }
@@ -85,6 +90,8 @@ class UwbBackgroundRangingService : Service() {
     private fun stopRanging() {
         bridge.setRunning(false)
         rangingJob?.cancel()
+        // Tell the screen, otherwise it keeps showing the last Active distance.
+        bridge.tryEmit(RangingState.Idle)
         stopSelf()
     }
 }

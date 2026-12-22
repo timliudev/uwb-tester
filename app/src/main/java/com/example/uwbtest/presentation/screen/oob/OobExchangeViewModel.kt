@@ -1,8 +1,10 @@
 package com.example.uwbtest.presentation.screen.oob
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.OobParams
 import com.example.uwbtest.domain.model.UwbDeviceInfo
 import com.example.uwbtest.domain.usecase.GetLocalAddressUseCase
@@ -13,8 +15,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.example.uwbtest.presentation.util.UiMessage
 import java.security.SecureRandom
 import javax.inject.Inject
+
+/** QR 掃描失敗的原因；使用者主動取消不算失敗 */
+enum class ScanError(@param:StringRes val messageRes: Int) {
+    InvalidContent(R.string.oob_qr_invalid),
+    ScannerFailed(R.string.oob_qr_scanner_failed),
+    PermissionMissing(R.string.oob_qr_permission_missing),
+}
+
+// android.ranging.uwb.UwbComplexChannel 的 UWB_CHANNEL_* / UWB_PREAMBLE_CODE_INDEX_* 常數
+// （androidx.core.uwb 1.0.0 本身未定義）
+private val SUPPORTED_CHANNELS = listOf(5, 6, 8, 9, 10, 12, 13, 14)
+private val SUPPORTED_PREAMBLE_INDICES = (9..12) + (25..32)
 
 /**
  * OobExchangeScreen 的 ViewModel。
@@ -37,7 +52,7 @@ class OobExchangeViewModel @Inject constructor(
     data class UiState(
         val isLoadingAddress: Boolean = true,
         val localDeviceInfo: UwbDeviceInfo? = null,
-        val addressError: String? = null,
+        val addressError: UiMessage? = null,
 
         // 使用者輸入
         val peerAddressHex: String = "",
@@ -47,15 +62,30 @@ class OobExchangeViewModel @Inject constructor(
         val reverseBytes: Boolean = false,
 
         // 驗證結果
-        val peerAddressError: String? = null,
-        val sessionKeyError: String? = null,
+        val peerAddressError: UiMessage? = null,
+        val sessionKeyError: UiMessage? = null,
+        val scanError: ScanError? = null,
     ) {
+        // Library 回報給 Controller 的值一律接受，即使不在清單內
+        val channelError: UiMessage?
+            get() = parameterError(
+                channelNumber, SUPPORTED_CHANNELS, localDeviceInfo?.channelNumber,
+                R.string.oob_error_channel,
+            )
+        val preambleError: UiMessage?
+            get() = parameterError(
+                preambleIndex, SUPPORTED_PREAMBLE_INDICES, localDeviceInfo?.preambleIndex,
+                R.string.oob_error_preamble,
+            )
+
         val canProceed: Boolean
             get() = localDeviceInfo != null &&
                 peerAddressHex.isValidHexAddress() &&
                 sessionKeyHex.isValidSessionKey() &&
-                channelNumber.toIntOrNull() != null &&
-                preambleIndex.toIntOrNull() != null &&
+                channelNumber.isNotEmpty() &&
+                preambleIndex.isNotEmpty() &&
+                channelError == null &&
+                preambleError == null &&
                 peerAddressError == null &&
                 sessionKeyError == null
     }
@@ -78,7 +108,7 @@ class OobExchangeViewModel @Inject constructor(
             it.copy(
                 peerAddressHex = cleaned,
                 peerAddressError = if (cleaned.isEmpty() || cleaned.isValidHexAddress()) null
-                    else "格式應為 XX:XX（2 bytes hex）",
+                    else UiMessage(R.string.oob_error_peer_address),
             )
         }
     }
@@ -98,7 +128,7 @@ class OobExchangeViewModel @Inject constructor(
                 sessionKeyHex = cleaned,
                 sessionKeyError = when {
                     cleaned.isEmpty() -> null
-                    cleaned.length != 16 -> "Session Key 必須為 16 個十六進位字元（= 8 bytes）"
+                    cleaned.length != 16 -> UiMessage(R.string.oob_error_session_key)
                     else -> null
                 },
             )
@@ -109,11 +139,28 @@ class OobExchangeViewModel @Inject constructor(
         _uiState.update { it.copy(reverseBytes = value) }
     }
 
+    fun onScanStarted() {
+        _uiState.update { it.copy(scanError = null) }
+    }
+
+    fun onScanFailed(error: ScanError) {
+        _uiState.update { it.copy(scanError = error) }
+    }
+
     fun onQrScanned(raw: String) {
-        val map = QrCodeUtils.parseQrContent(raw) ?: return
-        map["addr"]?.let { onPeerAddressChanged(it) }
-        map["ch"]?.let { onChannelChanged(it) }
-        map["pr"]?.let { onPreambleChanged(it) }
+        val map = QrCodeUtils.parseQrContent(raw)
+        val address = map?.get("addr")
+        if (address == null || address.none { it.isHexChar() }) {
+            onScanFailed(ScanError.InvalidContent)
+            return
+        }
+        onScanStarted()
+        onPeerAddressChanged(address)
+        // Controller 的 channel/preamble 由自己的 session scope 決定，不可被對端覆蓋
+        if (!isController) {
+            map["ch"]?.let { onChannelChanged(it) }
+            map["pr"]?.let { onPreambleChanged(it) }
+        }
         map["key"]?.let { onSessionKeyChanged(it) }
     }
 
@@ -160,7 +207,10 @@ class OobExchangeViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoadingAddress = false,
-                            addressError = "無法取得本機地址：${e.message}",
+                            addressError = UiMessage(
+                                R.string.oob_error_local_address,
+                                listOf(e.message ?: e.javaClass.simpleName),
+                            ),
                         )
                     }
                 }
@@ -173,12 +223,25 @@ class OobExchangeViewModel @Inject constructor(
 private fun Char.isHexChar() = this in '0'..'9' || this in 'A'..'F' || this in 'a'..'f'
 
 /**
- * 驗證 UWB 地址格式：
- *   有效：2 bytes，格式 "XX" 或 "XX:XX"（1-2 bytes for UwbAddress）
+ * 驗證 UWB 地址格式：2 bytes，格式 "XX:XX"。
+ *   平台的 UwbAddress.fromBytes 只接受 2 或 8 bytes，本 App 使用 2 bytes 短地址。
  */
 private fun String.isValidHexAddress(): Boolean {
     val parts = split(":")
-    return parts.size in 1..2 && parts.all { it.length == 2 && it.all(Char::isHexChar) }
+    return parts.size == 2 && parts.all { it.length == 2 && it.all(Char::isHexChar) }
 }
 
 private fun String.isValidSessionKey(): Boolean = length == 16 && all(Char::isHexChar)
+
+/** 空字串不顯示錯誤（由 canProceed 擋下） */
+private fun parameterError(
+    value: String,
+    supported: List<Int>,
+    reportedByLibrary: Int?,
+    @StringRes messageRes: Int,
+): UiMessage? {
+    if (value.isEmpty()) return null
+    val number = value.toIntOrNull()
+    if (number != null && (number in supported || number == reportedByLibrary)) return null
+    return UiMessage(messageRes, listOf(supported.joinToString(", ")))
+}

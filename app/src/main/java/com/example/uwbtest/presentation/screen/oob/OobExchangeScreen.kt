@@ -3,6 +3,10 @@ package com.example.uwbtest.presentation.screen.oob
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,9 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
+import com.example.uwbtest.presentation.util.asString
 import com.example.uwbtest.presentation.component.QrCodeImage
 import com.example.uwbtest.presentation.util.QrCodeUtils
 import io.github.g00fy2.quickie.QRResult
@@ -58,11 +64,17 @@ fun OobExchangeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scanLauncher = rememberLauncherForActivityResult(ScanQRCode()) { result ->
-        if (result is QRResult.QRSuccess) {
-            val raw = result.content.rawValue ?: return@rememberLauncherForActivityResult
-            viewModel.onQrScanned(raw)
+        when (result) {
+            is QRResult.QRSuccess -> viewModel.onQrScanned(result.content.rawValue.orEmpty())
+            is QRResult.QRMissingPermission -> viewModel.onScanFailed(ScanError.PermissionMissing)
+            is QRResult.QRError -> {
+                Log.w("OobExchange", "QR scan failed", result.exception)
+                viewModel.onScanFailed(ScanError.ScannerFailed)
+            }
+            is QRResult.QRUserCanceled -> Unit
         }
     }
+    val addressClipLabel = stringResource(R.string.clip_label_uwb_address)
 
     Scaffold(
         topBar = {
@@ -109,7 +121,7 @@ fun OobExchangeScreen(
                     Text(stringResource(R.string.oob_loading_address))
                 }
             } else if (uiState.addressError != null) {
-                Text(uiState.addressError!!, color = MaterialTheme.colorScheme.error)
+                Text(uiState.addressError!!.asString(), color = MaterialTheme.colorScheme.error)
             } else {
                 val info = uiState.localDeviceInfo
                 Card(
@@ -147,7 +159,7 @@ fun OobExchangeScreen(
                                         append("  CH:${uiState.channelNumber}  PR:${uiState.preambleIndex}")
                                     }
                                 }
-                                context.copyToClipboard("UWB Address", copyText)
+                                context.copyToClipboard(addressClipLabel, copyText)
                             },
                         ) {
                             Icon(Icons.Default.ContentCopy, stringResource(R.string.cd_copy_address))
@@ -177,7 +189,7 @@ fun OobExchangeScreen(
                 label = { Text(stringResource(R.string.oob_peer_address_label)) },
                 isError = uiState.peerAddressError != null,
                 supportingText = if (uiState.peerAddressError != null) {
-                    { Text(uiState.peerAddressError!!) }
+                    { Text(uiState.peerAddressError!!.asString()) }
                 } else {
                     { Text(stringResource(R.string.oob_peer_address_hint)) }
                 },
@@ -185,12 +197,27 @@ fun OobExchangeScreen(
                 singleLine = true,
             )
             OutlinedButton(
-                onClick = { scanLauncher.launch(null) },
+                onClick = {
+                    viewModel.onScanStarted()
+                    scanLauncher.launch(null)
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Default.QrCodeScanner, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.oob_scan_qr))
+            }
+            uiState.scanError?.let { error ->
+                Text(
+                    stringResource(error.messageRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                if (error == ScanError.PermissionMissing) {
+                    TextButton(onClick = { context.openAppSettings() }) {
+                        Text(stringResource(R.string.oob_open_app_settings))
+                    }
+                }
             }
 
             if (!viewModel.isController) {
@@ -208,6 +235,8 @@ fun OobExchangeScreen(
                         value = uiState.channelNumber,
                         onValueChange = viewModel::onChannelChanged,
                         label = { Text(stringResource(R.string.oob_channel_label)) },
+                        isError = uiState.channelError != null,
+                        supportingText = uiState.channelError?.let { { Text(it.asString()) } },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                     )
@@ -215,6 +244,8 @@ fun OobExchangeScreen(
                         value = uiState.preambleIndex,
                         onValueChange = viewModel::onPreambleChanged,
                         label = { Text(stringResource(R.string.oob_preamble_label)) },
+                        isError = uiState.preambleError != null,
+                        supportingText = uiState.preambleError?.let { { Text(it.asString()) } },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                     )
@@ -235,7 +266,7 @@ fun OobExchangeScreen(
                 onValueChange = viewModel::onSessionKeyChanged,
                 label = { Text(stringResource(R.string.oob_session_key_label)) },
                 isError = uiState.sessionKeyError != null,
-                supportingText = uiState.sessionKeyError?.let { { Text(it) } },
+                supportingText = uiState.sessionKeyError?.let { { Text(it.asString()) } },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -277,6 +308,15 @@ fun OobExchangeScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+}
+
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null),
+        )
+    )
 }
 
 private fun Context.copyToClipboard(label: String, text: String) {

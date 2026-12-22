@@ -1,8 +1,13 @@
 package com.example.uwbtest.presentation.screen.capability
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
@@ -32,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import com.example.uwbtest.presentation.screen.isExpandedLayout
@@ -42,11 +48,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.UwbCapability
-import com.example.uwbtest.presentation.component.PermissionHandler
+import com.example.uwbtest.presentation.component.rememberPermissionRequester
+import com.example.uwbtest.presentation.util.asString
+import com.example.uwbtest.presentation.util.toUiMessage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,11 +69,20 @@ fun CapabilityCheckScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val isExpanded = isExpandedLayout()
+    val reportClipLabel = stringResource(R.string.clip_label_capability_report)
 
-    PermissionHandler(
+    val requestPermission = rememberPermissionRequester(
         onGranted = { viewModel.check() },
-        onDenied  = { viewModel.onPermissionDenied() },
+        onDenied  = { viewModel.onPermissionDenied(it) },
     )
+
+    // Picks up changes made in system Settings (permission granted, UWB enabled).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onResume(
+            context.checkSelfPermission(Manifest.permission.UWB_RANGING) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -71,7 +90,7 @@ fun CapabilityCheckScreen(
                 title = { Text(stringResource(R.string.capability_title)) },
                 actions = {
                     IconButton(onClick = onViewLogs) {
-                        Icon(Icons.Default.Assignment, stringResource(R.string.capability_logs_action))
+                        Icon(Icons.AutoMirrored.Filled.Assignment, stringResource(R.string.capability_logs_action))
                     }
                     IconButton(onClick = onAbout) {
                         Icon(Icons.Default.Info, stringResource(R.string.about_menu_item))
@@ -100,7 +119,7 @@ fun CapabilityCheckScreen(
                         info = info,
                         capability = capability,
                         onCopy = {
-                            context.copyToClipboard("UWB Capability Report", info.toClipboardText(capability))
+                            context.copyToClipboard(reportClipLabel, info.toClipboardText(capability))
                         },
                     )
                 }
@@ -115,7 +134,7 @@ fun CapabilityCheckScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    CapabilityStatusContent(uiState, onProceed, viewModel)
+                    CapabilityStatusContent(uiState, onProceed, viewModel, requestPermission)
                 }
             }
         } else {
@@ -143,13 +162,13 @@ fun CapabilityCheckScreen(
                     capability = capability,
                     onCopy = {
                         context.copyToClipboard(
-                            "UWB Capability Report",
+                            reportClipLabel,
                             info.toClipboardText(capability),
                         )
                     },
                 )
 
-                CapabilityStatusContent(uiState, onProceed, viewModel)
+                CapabilityStatusContent(uiState, onProceed, viewModel, requestPermission)
 
                 Spacer(modifier = Modifier.height(24.dp))
             }
@@ -162,7 +181,9 @@ private fun CapabilityStatusContent(
     uiState: CapabilityCheckViewModel.UiState,
     onProceed: () -> Unit,
     viewModel: CapabilityCheckViewModel,
+    onRequestPermission: () -> Unit,
 ) {
+    val context = LocalContext.current
     when (val state = uiState) {
         is CapabilityCheckViewModel.UiState.Idle -> {
             Text(
@@ -185,15 +206,31 @@ private fun CapabilityStatusContent(
         is CapabilityCheckViewModel.UiState.PermissionDenied -> {
             ErrorCard(message = stringResource(R.string.capability_permission_denied))
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { viewModel.check() },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.action_retry)) }
+            if (state.permanentlyDenied) {
+                Button(
+                    onClick = { context.openAppSettings() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.capability_open_settings)) }
+                OutlinedButton(
+                    onClick = onRequestPermission,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.action_retry)) }
+            } else {
+                Button(
+                    onClick = onRequestPermission,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.action_retry)) }
+                // Fallback: a "don't ask again" chosen before the app tracked it looks like this.
+                TextButton(
+                    onClick = { context.openAppSettings() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.capability_open_settings)) }
+            }
         }
 
         is CapabilityCheckViewModel.UiState.Success -> {
             if (!state.capability.isAvailable && state.capability.unavailableReason != null) {
-                ErrorCard(message = state.capability.unavailableReason)
+                ErrorCard(message = state.capability.unavailableReason.toUiMessage().asString())
             }
 
             if (state.capability.isAndroid13OrLower && state.capability.isAvailable) {
@@ -236,7 +273,7 @@ private fun CapabilityStatusContent(
         }
 
         is CapabilityCheckViewModel.UiState.Error -> {
-            ErrorCard(message = state.message)
+            ErrorCard(message = state.message ?: stringResource(R.string.error_unknown))
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = { viewModel.check() },
@@ -244,6 +281,15 @@ private fun CapabilityStatusContent(
             ) { Text(stringResource(R.string.action_retry)) }
         }
     }
+}
+
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null),
+        ),
+    )
 }
 
 @Composable

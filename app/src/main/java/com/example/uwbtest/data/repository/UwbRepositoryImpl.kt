@@ -12,14 +12,18 @@ import androidx.core.uwb.UwbControllerSessionScope
 import androidx.core.uwb.UwbDevice
 import com.example.uwbtest.data.uwb.RangingResultMapper
 import com.example.uwbtest.data.uwb.UwbManagerWrapper
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.OobParams
 import com.example.uwbtest.domain.model.RangingState
+import com.example.uwbtest.domain.model.UnavailableReason
 import com.example.uwbtest.domain.model.UwbCapability
 import com.example.uwbtest.domain.model.UwbDeviceInfo
 import com.example.uwbtest.domain.model.UwbRangingCapabilities
 import com.example.uwbtest.domain.model.UwbRole
 import com.example.uwbtest.domain.repository.UwbRepository
+import com.example.uwbtest.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -41,12 +45,12 @@ private const val TAG = "UwbRepository"
  * 因此：
  *   1. getLocalDeviceInfo() 建立並快取 scope
  *   2. startRanging() 重用該 scope
- *   3. ranging 結束（Flow 取消）後清除快取，下次需重新取得地址
+ *   3. startRanging() 取用時即清除快取（scope 僅能使用一次），下次需重新取得地址
  * ──────────────────────────────────────────────────────────────────
  */
 @Singleton
 class UwbRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val wrapper: UwbManagerWrapper,
     private val mapper: RangingResultMapper,
 ) : UwbRepository {
@@ -71,43 +75,40 @@ class UwbRepositoryImpl @Inject constructor(
             return UwbCapability(
                 hardwarePresent = false,
                 isAvailable = false,
-                unavailableReason = "No UWB hardware detected on this device.",
+                unavailableReason = UnavailableReason.NoHardware,
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         }
 
         // ── 軟體層檢查 ───────────────────────────────────────────
         val isAvailable: Boolean
-        val reason: String?
+        val reason: UnavailableReason?
 
         try {
             isAvailable = wrapper.isAvailable()
-            reason = if (!isAvailable) {
-                "UWB hardware present but software layer unavailable. " +
-                    "Try: Settings → Connections → Ultra Wideband (UWB)."
-            } else null
+            reason = if (!isAvailable) UnavailableReason.SoftwareUnavailable else null
         } catch (e: UnsupportedOperationException) {
-            Log.w(TAG, "checkCapability: UnsupportedOperationException", e)
+            AppLogger.w(TAG, "checkCapability: UnsupportedOperationException", e)
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
-                unavailableReason = "UWB is disabled at firmware or system level: ${e.message}",
+                unavailableReason = UnavailableReason.DisabledBySystem(e.message),
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         } catch (e: SecurityException) {
-            Log.e(TAG, "checkCapability: SecurityException — UWB_RANGING permission not granted", e)
+            AppLogger.e(TAG, "checkCapability: SecurityException — UWB_RANGING permission not granted", e)
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
-                unavailableReason = "UWB_RANGING permission not granted.",
+                unavailableReason = UnavailableReason.PermissionNotGranted,
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         } catch (e: Exception) {
-            Log.e(TAG, "checkCapability: Unexpected exception", e)
+            AppLogger.e(TAG, "checkCapability: Unexpected exception", e)
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
-                unavailableReason = "Unexpected error: ${e.message}",
+                unavailableReason = UnavailableReason.Unexpected(e.message),
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         }
@@ -129,7 +130,7 @@ class UwbRepositoryImpl @Inject constructor(
                     isBackgroundRangingSupported          = raw.isBackgroundRangingSupported,
                 )
             } catch (e: Exception) {
-                Log.w(TAG, "checkCapability: getRangingCapabilities failed, skipping", e)
+                AppLogger.w(TAG, "checkCapability: getRangingCapabilities failed, skipping", e)
                 null
             }
         } else null
@@ -156,7 +157,7 @@ class UwbRepositoryImpl @Inject constructor(
             if (isController) {
                 val scope = wrapper.createControllerScope()
                 controllerScope = scope
-                Log.d(TAG, "Controller scope created. address=${scope.localAddress.address.toHex()}, " +
+                AppLogger.d(TAG, "Controller scope created. address=${scope.localAddress.address.toHex()}, " +
                     "channel=${scope.uwbComplexChannel.channel}, preamble=${scope.uwbComplexChannel.preambleIndex}")
                 UwbDeviceInfo(
                     localAddress = scope.localAddress.address,
@@ -167,13 +168,13 @@ class UwbRepositoryImpl @Inject constructor(
             } else {
                 val scope = wrapper.createControleeScope()
                 controleeScope = scope
-                Log.d(TAG, "Controlee scope created. address=${scope.localAddress.address.toHex()}")
+                AppLogger.d(TAG, "Controlee scope created. address=${scope.localAddress.address.toHex()}")
                 UwbDeviceInfo(
                     localAddress = scope.localAddress.address,
                     role = UwbRole.Controlee,
                 )
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
 
     // ─────────────────────────────────────────────────────────────
     // startRanging — 重用快取 scope，建立 Flow<RangingState>
@@ -212,35 +213,37 @@ class UwbRepositoryImpl @Inject constructor(
             updateRateType = RangingParameters.RANGING_UPDATE_RATE_AUTOMATIC,
         )
 
-        Log.d(TAG, "startRanging: peer=${rawPeerAddress.toHex()}, channel=${oobParams.channelNumber}, " +
-            "preamble=${oobParams.preambleIndex}, sessionKey=${oobParams.sessionKeyHex}")
+        AppLogger.d(TAG, "startRanging: peer=${rawPeerAddress.toHex()}, channel=${oobParams.channelNumber}, " +
+            "preamble=${oobParams.preambleIndex}")
 
         // 重用快取的 scope；若無快取則拋出例外
-        val scope: UwbClientSessionScope = controllerScope ?: controleeScope
-            ?: throw IllegalStateException(
-                "UWB session expired — please return to OOB exchange to start a new session."
-            )
-
-        // UwbClientSessionScope is single-use. Clear the cache in finally so the next
-        // startRanging() call fails fast with "session expired" rather than the opaque
-        // "Ranging has already started" from the UWB library.
-        try {
-            // 1.0.0：prepareSession() 是 suspend fun，直接回傳 Flow<RangingResult>
-            // （舊版 alpha 的 .execute() 已移除）
-            val rangingFlow = scope.prepareSession(params)
-            emitAll(
-                rangingFlow.map { result ->
-                    Log.v(TAG, "RangingResult: ${result::class.simpleName}")
-                    mapper.map(result)
-                }
-            )
-        } finally {
-            controllerScope = null
-            controleeScope = null
+        val scope: UwbClientSessionScope? = controllerScope ?: controleeScope
+        if (scope == null) {
+            AppLogger.e(TAG, "UWB session expired — please return to OOB exchange to start a new session.")
+            emit(RangingState.Failure(FailureReason.SessionExpired))
+            return@flow
         }
+
+        // UwbClientSessionScope is single-use. Consume the cache now so the next
+        // startRanging() call fails fast with "session expired" rather than the opaque
+        // "Ranging has already started" from the UWB library. Clearing it when this flow
+        // ends instead could wipe a newer scope created while this one was being cancelled.
+        controllerScope = null
+        controleeScope = null
+
+        // 1.0.0：prepareSession() 是 suspend fun，直接回傳 Flow<RangingResult>
+        // （舊版 alpha 的 .execute() 已移除）
+        val rangingFlow = scope.prepareSession(params)
+        emitAll(
+            rangingFlow.map { result ->
+                // Per-result logs stay out of AppLogger so they do not flush its buffer.
+                Log.v(TAG, "RangingResult: ${result::class.simpleName}")
+                mapper.map(result)
+            }
+        )
     }.catch { e ->
-        Log.e(TAG, "Ranging flow error", e)
-        emit(RangingState.Failure("Ranging error: ${e.message}"))
+        AppLogger.e(TAG, "Ranging flow error", e)
+        emit(RangingState.Failure(FailureReason.RangingError(e.message)))
     }
 
     // ─────────────────────────────────────────────────────────────
