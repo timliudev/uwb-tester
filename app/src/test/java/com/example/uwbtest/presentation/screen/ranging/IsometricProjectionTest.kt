@@ -59,16 +59,45 @@ class IsometricProjectionTest {
         assertNear(sp.y, 0f)
     }
 
+    // Screen Y grows downwards, so a positive 2D cross product is a clockwise turn on screen.
+    private fun cross(a: ScreenPoint, b: ScreenPoint) = a.x * b.y - a.y * b.x
+
+    private val forward = WorldPosition(0f, 0f, 1f)
+    private val right = WorldPosition(1f, 0f, 0f)
+
     @Test
     fun `toScreenPoint - positive X maps to right and down in screen space`() {
-        val sp = WorldPosition(1f, 0f, 0f).toScreenPoint()
+        val sp = right.toScreenPoint()
         assertThat(sp.x).isGreaterThan(0f)
+        assertThat(sp.y).isGreaterThan(0f)
     }
 
     @Test
-    fun `toScreenPoint - positive Z maps to left and down in screen space`() {
-        val sp = WorldPosition(0f, 0f, 1f).toScreenPoint()
-        assertThat(sp.x).isLessThan(0f)
+    fun `toScreenPoint - positive Z maps to right and up in screen space`() {
+        val sp = forward.toScreenPoint()
+        assertThat(sp.x).isGreaterThan(0f)
+        assertThat(sp.y).isLessThan(0f)
+    }
+
+    @Test
+    fun `toScreenPoint - right stays clockwise from forward at every rotation`() {
+        for (deg in 0 until 360 step 15) {
+            val rot = Math.toRadians(deg.toDouble()).toFloat()
+            assertThat(cross(forward.toScreenPoint(rot), right.toScreenPoint(rot))).isGreaterThan(0f)
+        }
+    }
+
+    @Test
+    fun `toScreenPoint - positive azimuth is drawn clockwise from straight ahead`() {
+        val ahead = toWorldPosition(5f, azimuthDeg = 0f).toScreenPoint()
+        val toTheRight = toWorldPosition(5f, azimuthDeg = 30f).toScreenPoint()
+        assertThat(cross(ahead, toTheRight)).isGreaterThan(0f)
+    }
+
+    @Test
+    fun `toScreenPoint - positive rotation turns the scene clockwise`() {
+        val rotated = forward.toScreenPoint(rotationRad = 0.3f)
+        assertThat(cross(forward.toScreenPoint(), rotated)).isGreaterThan(0f)
     }
 
     @Test
