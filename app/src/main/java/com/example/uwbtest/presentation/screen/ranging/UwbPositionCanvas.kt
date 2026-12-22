@@ -1,9 +1,10 @@
 package com.example.uwbtest.presentation.screen.ranging
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -17,7 +18,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import com.example.uwbtest.domain.model.RangingState
 import kotlin.math.cos
 import kotlin.math.min
@@ -86,10 +89,12 @@ fun UwbPositionCanvas(
 
     Canvas(
         modifier = modifier
-            .fillMaxWidth()
+            // No fillMaxWidth(): aspectRatio alone takes the width when it fits and the
+            // height otherwise (landscape).
             .aspectRatio(1f)
             .pointerInput(Unit) {
-                detectTransformGestures { _, _, _, rotation ->
+                // Two fingers only, so one-finger drags still scroll the parent panel.
+                detectTwoFingerRotation { rotation ->
                     rotationRad = (rotationRad + (rotation * Math.PI / 180f).toFloat())
                         .mod(2f * Math.PI.toFloat())
                 }
@@ -143,6 +148,20 @@ fun UwbPositionCanvas(
         // Device at origin
         drawCircle(COLOR_DEVICE, radius = 10f, center = Offset(cx, cy))
         drawCircle(COLOR_DEVICE.copy(alpha = 0.3f), radius = 18f, center = Offset(cx, cy), style = Stroke(2f))
+    }
+}
+
+/** Reports rotation in degrees; consumes pointer changes only while two or more fingers are down. */
+private suspend fun PointerInputScope.detectTwoFingerRotation(onRotate: (Float) -> Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } >= 2) {
+                onRotate(event.calculateRotation())
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
     }
 }
 
