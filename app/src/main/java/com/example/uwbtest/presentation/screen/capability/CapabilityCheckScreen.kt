@@ -1,8 +1,13 @@
 package com.example.uwbtest.presentation.screen.capability
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,10 +48,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.UwbCapability
-import com.example.uwbtest.presentation.component.PermissionHandler
+import com.example.uwbtest.presentation.component.rememberPermissionRequester
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,10 +67,18 @@ fun CapabilityCheckScreen(
     val context = LocalContext.current
     val isExpanded = isExpandedLayout()
 
-    PermissionHandler(
+    val requestPermission = rememberPermissionRequester(
         onGranted = { viewModel.check() },
-        onDenied  = { viewModel.onPermissionDenied() },
+        onDenied  = { viewModel.onPermissionDenied(it) },
     )
+
+    // Picks up changes made in system Settings (permission granted, UWB enabled).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onResume(
+            context.checkSelfPermission(Manifest.permission.UWB_RANGING) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -115,7 +130,7 @@ fun CapabilityCheckScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    CapabilityStatusContent(uiState, onProceed, viewModel)
+                    CapabilityStatusContent(uiState, onProceed, viewModel, requestPermission)
                 }
             }
         } else {
@@ -149,7 +164,7 @@ fun CapabilityCheckScreen(
                     },
                 )
 
-                CapabilityStatusContent(uiState, onProceed, viewModel)
+                CapabilityStatusContent(uiState, onProceed, viewModel, requestPermission)
 
                 Spacer(modifier = Modifier.height(24.dp))
             }
@@ -162,7 +177,9 @@ private fun CapabilityStatusContent(
     uiState: CapabilityCheckViewModel.UiState,
     onProceed: () -> Unit,
     viewModel: CapabilityCheckViewModel,
+    onRequestPermission: () -> Unit,
 ) {
+    val context = LocalContext.current
     when (val state = uiState) {
         is CapabilityCheckViewModel.UiState.Idle -> {
             Text(
@@ -185,8 +202,14 @@ private fun CapabilityStatusContent(
         is CapabilityCheckViewModel.UiState.PermissionDenied -> {
             ErrorCard(message = stringResource(R.string.capability_permission_denied))
             Spacer(modifier = Modifier.height(8.dp))
+            if (state.permanentlyDenied) {
+                Button(
+                    onClick = { context.openAppSettings() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.capability_open_settings)) }
+            }
             OutlinedButton(
-                onClick = { viewModel.check() },
+                onClick = onRequestPermission,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.action_retry)) }
         }
@@ -244,6 +267,15 @@ private fun CapabilityStatusContent(
             ) { Text(stringResource(R.string.action_retry)) }
         }
     }
+}
+
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null),
+        ),
+    )
 }
 
 @Composable

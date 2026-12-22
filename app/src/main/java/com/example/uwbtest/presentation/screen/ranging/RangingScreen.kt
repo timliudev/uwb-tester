@@ -3,6 +3,10 @@ package com.example.uwbtest.presentation.screen.ranging
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +60,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val HISTORY_MAX_HEIGHT = 240.dp
+private val CANVAS_MAX_HEIGHT = 360.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RangingScreen(
@@ -101,6 +108,7 @@ fun RangingScreen(
         topBar = {
             TopAppBar(title = { Text(stringResource(R.string.ranging_title)) })
         },
+        bottomBar = { RangingActionBar(uiState.currentState, viewModel, onStop) },
     ) { innerPadding ->
         if (isExpanded) {
             Row(
@@ -111,17 +119,21 @@ fun RangingScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    RangingDataPanel(uiState, viewModel, onStop, listState, showCanvas = false)
+                    RangingDataPanel(uiState, viewModel, listState, showCanvas = false)
                 }
                 Card(modifier = Modifier.weight(1f)) {
                     UwbPositionCanvas(
                         currentActive = uiState.currentState as? RangingState.Active,
                         trail = uiState.history,
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(8.dp),
                     )
                 }
             }
@@ -130,10 +142,11 @@ fun RangingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                RangingDataPanel(uiState, viewModel, onStop, listState)
+                RangingDataPanel(uiState, viewModel, listState)
             }
         }
     }
@@ -143,7 +156,6 @@ fun RangingScreen(
 private fun ColumnScope.RangingDataPanel(
     uiState: RangingViewModel.UiState,
     viewModel: RangingViewModel,
-    onStop: () -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     showCanvas: Boolean = true,
 ) {
@@ -232,7 +244,10 @@ private fun ColumnScope.RangingDataPanel(
                 UwbPositionCanvas(
                     currentActive = active,
                     trail = uiState.history,
-                    modifier = Modifier.padding(8.dp),
+                    // Capped so the square canvas does not dwarf a landscape screen.
+                    modifier = Modifier
+                        .heightIn(max = CANVAS_MAX_HEIGHT)
+                        .padding(8.dp),
                 )
             }
         }
@@ -256,7 +271,8 @@ private fun ColumnScope.RangingDataPanel(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.weight(1f),
+        // Bounded: the parent scrolls vertically, so the list cannot be unbounded.
+        modifier = Modifier.heightIn(max = HISTORY_MAX_HEIGHT),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(uiState.history, key = { it.timestampMs }) { entry ->
@@ -264,15 +280,22 @@ private fun ColumnScope.RangingDataPanel(
         }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+}
 
+@Composable
+private fun RangingActionBar(
+    state: RangingState,
+    viewModel: RangingViewModel,
+    onStop: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (uiState.currentState is RangingState.Disconnected ||
-            uiState.currentState is RangingState.Failure
-        ) {
+        if (state is RangingState.Disconnected || state is RangingState.Failure) {
             OutlinedButton(
                 onClick = { viewModel.start() },
                 modifier = Modifier.weight(1f),

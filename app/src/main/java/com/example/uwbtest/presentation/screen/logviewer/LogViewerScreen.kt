@@ -144,9 +144,11 @@ fun LogViewerScreen(
 
             // ── Log entries ────────────────────────────────────
             if (uiState.filtered.isEmpty()) {
+                // weight, not fillMaxSize: leave room for the logcat card below.
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,

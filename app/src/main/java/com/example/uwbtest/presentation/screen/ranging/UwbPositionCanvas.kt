@@ -1,10 +1,12 @@
 package com.example.uwbtest.presentation.screen.ranging
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -17,7 +19,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import com.example.uwbtest.domain.model.RangingState
 import kotlin.math.cos
 import kotlin.math.min
@@ -30,8 +34,7 @@ private val COLOR_Z_AXIS = Color(0xFF42A5F5)
 private val COLOR_GRID = Color(0x33AAAAAA)
 private val COLOR_DEVICE = Color(0xFF90CAF9)
 private val COLOR_PEER = Color(0xFFFFD54F)
-private const val MAX_AXIS_M = 5f
-private val RING_RADII = listOf(0.5f, 1f, 2f, 5f)
+private const val TRAIL_SIZE = 15
 private const val GRID_STEPS = 36
 
 /**
@@ -39,12 +42,13 @@ private const val GRID_STEPS = 36
  * Stored as flat [start, end, start, end, …] pairs for use with drawPoints(PointMode.Lines).
  */
 private data class RingCache(
+    val radiiM: List<Float>,
     val segmentsByRing: List<List<Offset>>,   // unit-space; apply *scale + (cx,cy) before drawing
     val labelPosByRing: List<Offset>,          // unit-space label positions
 )
 
-private fun buildRingCache(rotationRad: Float): RingCache {
-    val segments = RING_RADII.map { r ->
+private fun buildRingCache(rotationRad: Float, radiiM: List<Float>): RingCache {
+    val segments = radiiM.map { r ->
         buildList {
             repeat(GRID_STEPS) { i ->
                 val a0 = i * 2 * Math.PI / GRID_STEPS
@@ -58,12 +62,12 @@ private fun buildRingCache(rotationRad: Float): RingCache {
             }
         }
     }
-    val labelPositions = RING_RADII.map { r ->
+    val labelPositions = radiiM.map { r ->
         val sp = WorldPosition(r * sin(Math.PI / 2).toFloat(), 0f, r * cos(Math.PI / 2).toFloat())
             .toScreenPoint(rotationRad, 1f)
         Offset(sp.x, sp.y)
     }
-    return RingCache(segments, labelPositions)
+    return RingCache(radiiM, segments, labelPositions)
 }
 
 @Composable
@@ -82,14 +86,25 @@ fun UwbPositionCanvas(
         ((rotationRad * 180f / Math.PI.toFloat()).roundToInt() / 2 * 2) *
             Math.PI.toFloat() / 180f
     }
-    val ringCache = remember(quantizedRot) { buildRingCache(quantizedRot) }
+    // Range follows the farthest point drawn (peer or trail), in hysteretic steps.
+    val farthestM = (trail.takeLast(TRAIL_SIZE) + listOfNotNull(currentActive))
+        .filter { it.azimuthDegrees != null }
+        .maxOfOrNull { it.distanceMeters ?: 0f } ?: 0f
+    var rangeM by remember { mutableFloatStateOf(MIN_RANGE_M) }
+    LaunchedEffect(farthestM) { rangeM = nextRangeM(rangeM, farthestM) }
+
+    val ringCache = remember(quantizedRot, rangeM) {
+        buildRingCache(quantizedRot, ringRadiiM(rangeM))
+    }
 
     Canvas(
         modifier = modifier
-            .fillMaxWidth()
+            // No fillMaxWidth(): aspectRatio alone takes the width when it fits and the
+            // height otherwise (landscape).
             .aspectRatio(1f)
             .pointerInput(Unit) {
-                detectTransformGestures { _, _, _, rotation ->
+                // Two fingers only, so one-finger drags still scroll the parent panel.
+                detectTwoFingerRotation { rotation ->
                     rotationRad = (rotationRad + (rotation * Math.PI / 180f).toFloat())
                         .mod(2f * Math.PI.toFloat())
                 }
@@ -97,7 +112,7 @@ fun UwbPositionCanvas(
     ) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val scale = min(size.width, size.height) / 2f / MAX_AXIS_M
+        val scale = pixelsPerMetre(min(size.width, size.height) / 2f, rangeM)
 
         fun WorldPosition.toOffset(): Offset {
             val sp = toScreenPoint(rotationRad, scale)
@@ -105,16 +120,16 @@ fun UwbPositionCanvas(
         }
 
         drawFloorGrid(ringCache, scale, cx, cy, labelPaint)
-        drawAxes(rotationRad, scale, cx, cy, labelPaint)
+        drawAxes(rotationRad, rangeM, scale, cx, cy, labelPaint)
 
         // Trail
-        trail.takeLast(15).forEachIndexed { idx, entry ->
+        trail.takeLast(TRAIL_SIZE).forEachIndexed { idx, entry ->
             val pos = toWorldPosition(
                 entry.distanceMeters ?: return@forEachIndexed,
                 entry.azimuthDegrees ?: return@forEachIndexed,
                 entry.elevationDegrees,
             )
-            val alpha = (idx + 1) / 15f * 0.5f
+            val alpha = (idx + 1) / TRAIL_SIZE.toFloat() * 0.5f
             drawCircle(COLOR_PEER.copy(alpha = alpha), radius = 6f, center = pos.toOffset())
         }
 
@@ -146,6 +161,20 @@ fun UwbPositionCanvas(
     }
 }
 
+/** Reports rotation in degrees; consumes pointer changes only while two or more fingers are down. */
+private suspend fun PointerInputScope.detectTwoFingerRotation(onRotate: (Float) -> Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } >= 2) {
+                onRotate(event.calculateRotation())
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+    }
+}
+
 private fun DrawScope.drawFloorGrid(
     cache: RingCache,
     scale: Float,
@@ -164,7 +193,7 @@ private fun DrawScope.drawFloorGrid(
             // Label
             val lp = cache.labelPosByRing[i]
             canvas.nativeCanvas.drawText(
-                "${RING_RADII[i]}m",
+                "${cache.radiiM[i]}m",
                 lp.x * scale + cx + 4f,
                 lp.y * scale + cy - 4f,
                 paint,
@@ -175,6 +204,7 @@ private fun DrawScope.drawFloorGrid(
 
 private fun DrawScope.drawAxes(
     rotationRad: Float,
+    rangeM: Float,
     scale: Float,
     cx: Float,
     cy: Float,
@@ -183,9 +213,9 @@ private fun DrawScope.drawAxes(
     data class AxisDef(val end: WorldPosition, val color: Color, val label: String)
 
     val axes = listOf(
-        AxisDef(WorldPosition(MAX_AXIS_M, 0f, 0f), COLOR_X_AXIS, "X"),
-        AxisDef(WorldPosition(0f, MAX_AXIS_M, 0f), COLOR_Y_AXIS, "Y"),
-        AxisDef(WorldPosition(0f, 0f, MAX_AXIS_M), COLOR_Z_AXIS, "Z"),
+        AxisDef(WorldPosition(rangeM, 0f, 0f), COLOR_X_AXIS, "X"),
+        AxisDef(WorldPosition(0f, rangeM, 0f), COLOR_Y_AXIS, "Y"),
+        AxisDef(WorldPosition(0f, 0f, rangeM), COLOR_Z_AXIS, "Z"),
     )
 
     drawIntoCanvas { canvas ->
