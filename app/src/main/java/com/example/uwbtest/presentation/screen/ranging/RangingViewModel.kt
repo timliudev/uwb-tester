@@ -23,6 +23,9 @@ import javax.inject.Inject
 
 enum class RangingMode { FOREGROUND_SERVICE, BACKGROUND }
 
+/** Why ranging sits in Idle and can only continue after a new OOB exchange. */
+enum class NewExchangeReason { MODE_CHANGED, SESSION_ENDED }
+
 @HiltViewModel
 class RangingViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -36,6 +39,8 @@ class RangingViewModel @Inject constructor(
         val errorMessage: String? = null,
         val rangingMode: RangingMode = RangingMode.FOREGROUND_SERVICE,
         val backgroundRangingAvailable: Boolean = false,
+        /** Only shown while [currentState] is Idle. */
+        val newExchangeReason: NewExchangeReason? = null,
     )
 
     private val _uiState = MutableStateFlow(
@@ -64,9 +69,11 @@ class RangingViewModel @Inject constructor(
         if (_uiState.value.rangingMode == mode) return
         stop()
         bridge.selectedMode = mode
-        _uiState.update { it.copy(rangingMode = mode) }
         // UwbClientSessionScope is single-use; auto-restart would immediately fail with
         // "Ranging has already started". User must redo OOB exchange for a fresh scope.
+        _uiState.update {
+            it.copy(rangingMode = mode, newExchangeReason = NewExchangeReason.MODE_CHANGED)
+        }
     }
 
     fun start() {
@@ -135,6 +142,9 @@ class RangingViewModel @Inject constructor(
                 }
                 // Either way the single-use scope is gone: offer a new OOB exchange.
                 val stoppedExternally = state is RangingState.Idle && !stopRequested
+                if (stoppedExternally) {
+                    _uiState.update { it.copy(newExchangeReason = NewExchangeReason.SESSION_ENDED) }
+                }
                 if (stoppedExternally ||
                     state is RangingState.Failure && isSessionExpiredFailure(state.reason)
                 ) {

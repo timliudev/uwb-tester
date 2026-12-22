@@ -108,7 +108,7 @@ fun RangingScreen(
         topBar = {
             TopAppBar(title = { Text(stringResource(R.string.ranging_title)) })
         },
-        bottomBar = { RangingActionBar(uiState.currentState, viewModel, onStop) },
+        bottomBar = { RangingActionBar(uiState, viewModel, onStop, onSessionExpired) },
     ) { innerPadding ->
         if (isExpanded) {
             Row(
@@ -284,31 +284,57 @@ private fun ColumnScope.RangingDataPanel(
 
 @Composable
 private fun RangingActionBar(
-    state: RangingState,
+    uiState: RangingViewModel.UiState,
     viewModel: RangingViewModel,
     onStop: () -> Unit,
+    onNewExchange: () -> Unit,
 ) {
-    Row(
+    val state = uiState.currentState
+    val newExchangeReason = uiState.newExchangeReason.takeIf { state is RangingState.Idle }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (state is RangingState.Disconnected || state is RangingState.Failure) {
-            OutlinedButton(
-                onClick = { viewModel.start() },
-                modifier = Modifier.weight(1f),
-            ) { Text(stringResource(R.string.action_retry)) }
+        if (newExchangeReason != null) {
+            Text(
+                text = stringResource(
+                    when (newExchangeReason) {
+                        NewExchangeReason.MODE_CHANGED -> R.string.ranging_mode_changed_message
+                        NewExchangeReason.SESSION_ENDED -> R.string.ranging_session_expired_message
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (state is RangingState.Disconnected || state is RangingState.Failure) {
+                OutlinedButton(
+                    onClick = { viewModel.start() },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.action_retry)) }
+            }
 
-        Button(
-            onClick = {
-                viewModel.stop()
-                onStop()
-            },
-            modifier = Modifier.weight(1f),
-        ) { Text(stringResource(R.string.action_stop)) }
+            if (newExchangeReason != null) {
+                // Nothing left to stop: this replaces Stop.
+                Button(
+                    onClick = onNewExchange,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.ranging_session_expired_confirm)) }
+            } else {
+                Button(
+                    onClick = {
+                        viewModel.stop()
+                        onStop()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.action_stop)) }
+            }
+        }
     }
 }
 

@@ -236,6 +236,31 @@ class RangingViewModelTest {
         verify(mockContext, times(1)).startService(anyOrNull())
     }
 
+    @Test
+    fun `mode change - asks for a new OOB exchange without a dialog`() = runTest {
+        bridge.setRunning(true)
+        val vm = buildViewModel()
+
+        vm.setRangingMode(RangingMode.BACKGROUND)
+        bridge.emit(RangingState.Idle)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentState).isEqualTo(RangingState.Idle)
+        assertThat(vm.uiState.value.newExchangeReason).isEqualTo(NewExchangeReason.MODE_CHANGED)
+        assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNull()
+    }
+
+    @Test
+    fun `stopped from outside - keeps offering a new OOB exchange after the dialog`() = runTest {
+        bridge.setRunning(true)
+        val vm = buildViewModel()
+
+        bridge.emit(RangingState.Idle)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.newExchangeReason).isEqualTo(NewExchangeReason.SESSION_ENDED)
+    }
+
     // ── Permission ─────────────────────────────────────────────
 
     @Test

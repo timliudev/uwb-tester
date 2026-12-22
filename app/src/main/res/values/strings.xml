@@ -160,6 +160,7 @@
     <string name="ranging_mode_foreground">Foreground Service</string>
     <string name="ranging_mode_background">Background (Experimental)</string>
     <string name="ranging_mode_background_warning">Background mode may be stopped by the system at any time. Use Foreground Service for reliable ranging.</string>
+    <string name="ranging_mode_changed_message">Ranging stopped. The new mode applies after you redo the OOB exchange.</string>
 
     <!-- Foreground service notification -->
     <string name="notif_channel_name">UWB Ranging</string>

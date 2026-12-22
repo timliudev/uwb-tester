@@ -160,6 +160,7 @@
     <string name="ranging_mode_foreground">前台服務</string>
     <string name="ranging_mode_background">背景模式（實驗性）</string>
     <string name="ranging_mode_background_warning">背景模式可能隨時被系統終止。如需穩定測距請使用前台服務。</string>
+    <string name="ranging_mode_changed_message">測距已停止。重新交換 OOB 後才會套用新模式。</string>
 
     <!-- Foreground service notification -->
     <string name="notif_channel_name">UWB 測距</string>
