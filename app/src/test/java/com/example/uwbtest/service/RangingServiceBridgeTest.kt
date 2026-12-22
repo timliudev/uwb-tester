@@ -1,6 +1,7 @@
 package com.example.uwbtest.service
 
 import app.cash.turbine.test
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.util.MainDispatcherExtension
 import com.google.common.truth.Truth.assertThat
@@ -68,11 +69,11 @@ class RangingServiceBridgeTest {
     @Test
     fun `endSession after Failure - keeps the error`() = runTest {
         bridge.setRunning(true)
-        bridge.emit(RangingState.Failure("boom"))
+        bridge.emit(RangingState.Failure(FailureReason.SessionExpired))
 
         bridge.endSession()
 
-        assertThat(bridge.state.first()).isEqualTo(RangingState.Failure("boom"))
+        assertThat(bridge.state.first()).isEqualTo(RangingState.Failure(FailureReason.SessionExpired))
     }
 
     @Test

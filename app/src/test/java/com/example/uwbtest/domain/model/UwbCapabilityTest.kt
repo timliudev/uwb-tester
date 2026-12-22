@@ -51,8 +51,8 @@ class UwbCapabilityTest {
 
     @Test
     fun `unavailableReason - stores provided reason`() {
-        val c = UwbCapability(hardwarePresent = true, isAvailable = false, unavailableReason = "country code locked")
-        assertThat(c.unavailableReason).isEqualTo("country code locked")
+        val c = UwbCapability(hardwarePresent = true, isAvailable = false, unavailableReason = UnavailableReason.NoHardware)
+        assertThat(c.unavailableReason).isEqualTo(UnavailableReason.NoHardware)
     }
 
     @Test

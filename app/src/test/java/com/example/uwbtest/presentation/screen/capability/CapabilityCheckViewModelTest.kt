@@ -76,14 +76,14 @@ class CapabilityCheckViewModelTest {
     }
 
     @Test
-    fun `check - uses unknown error message when exception message is null`() = runTest {
+    fun `check - leaves the error message empty when the exception has none`() = runTest {
         whenever(checkCapability()).thenThrow(RuntimeException(null as String?))
 
         viewModel.check()
 
         val state = viewModel.uiState.value
         assertThat(state).isInstanceOf(CapabilityCheckViewModel.UiState.Error::class.java)
-        assertThat((state as CapabilityCheckViewModel.UiState.Error).message).isEqualTo("Unknown error")
+        assertThat((state as CapabilityCheckViewModel.UiState.Error).message).isNull()
     }
 
     @Test

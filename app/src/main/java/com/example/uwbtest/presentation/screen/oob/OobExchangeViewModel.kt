@@ -15,14 +15,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.example.uwbtest.presentation.util.UiMessage
 import java.security.SecureRandom
 import javax.inject.Inject
-
-/** 待 UI 層解析的字串：資源 id 加上格式參數（讓 ViewModel 不需要 Context） */
-data class UiMessage(
-    @param:StringRes val resId: Int,
-    val args: List<Any> = emptyList(),
-)
 
 /** QR 掃描失敗的原因；使用者主動取消不算失敗 */
 enum class ScanError(@param:StringRes val messageRes: Int) {

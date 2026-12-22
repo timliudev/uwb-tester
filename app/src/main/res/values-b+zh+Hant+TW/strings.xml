@@ -179,4 +179,19 @@
     <string name="status_active">測距中</string>
     <string name="status_disconnected">已斷線</string>
     <string name="status_failure">失敗</string>
+
+    <!-- Errors and unavailable reasons -->
+    <string name="error_unknown">未知的錯誤</string>
+    <string name="error_unexpected">非預期的錯誤：%1$s</string>
+    <string name="error_permission_not_granted">尚未授予 UWB_RANGING 權限。</string>
+    <string name="error_session_expired">UWB 工作階段已過期，請返回 OOB 交換步驟以建立新的連線。</string>
+    <string name="error_missing_oob_params">缺少 OOB 參數，請返回 OOB 交換步驟以建立新的連線。</string>
+    <string name="error_ranging">測距錯誤：%1$s</string>
+    <string name="failure_unknown">不明原因的失敗（代碼：%1$d）</string>
+    <string name="failure_stopped_by_request">依要求停止（代碼：%1$d）</string>
+    <string name="failure_system_policy">因系統政策停止（可能受國碼限制）（代碼：%1$d）</string>
+    <string name="failure_generic">失敗（代碼：%1$d）</string>
+    <string name="unavailable_no_hardware">此裝置未偵測到 UWB 硬體。</string>
+    <string name="unavailable_software">裝置具備 UWB 硬體，但軟體層無法使用。請嘗試：設定 → 連線 → 超寬頻 (UWB)。</string>
+    <string name="unavailable_disabled">UWB 已在韌體或系統層級停用：%1$s</string>
 </resources>

@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.example.uwbtest.R
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.usecase.StartRangingUseCase
 import com.example.uwbtest.presentation.MainActivity
@@ -68,7 +69,7 @@ class UwbRangingService : LifecycleService() {
         acquireWakeLock()
 
         val params = OobParamsHolder.params ?: run {
-            lifecycleScope.launch { bridge.emit(RangingState.Failure("OobParams not found")) }
+            lifecycleScope.launch { bridge.emit(RangingState.Failure(FailureReason.MissingOobParams)) }
             stopSelf()
             return START_NOT_STICKY
         }

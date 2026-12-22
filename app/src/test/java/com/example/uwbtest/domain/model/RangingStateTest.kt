@@ -50,22 +50,22 @@ class RangingStateTest {
     }
 
     @Test
-    fun `Failure - stores reason string`() {
-        val f = RangingState.Failure("reason code 3")
-        assertThat(f.reason).isEqualTo("reason code 3")
+    fun `Failure - stores reason`() {
+        val f = RangingState.Failure(FailureReason.SessionFailure(3))
+        assertThat(f.reason).isEqualTo(FailureReason.SessionFailure(3))
     }
 
     @Test
     fun `Failure - equal when reason matches`() {
-        val a = RangingState.Failure("x")
-        val b = RangingState.Failure("x")
+        val a = RangingState.Failure(FailureReason.RangingError("x"))
+        val b = RangingState.Failure(FailureReason.RangingError("x"))
         assertThat(a).isEqualTo(b)
     }
 
     @Test
     fun `Failure - not equal when reason differs`() {
-        val a = RangingState.Failure("x")
-        val b = RangingState.Failure("y")
+        val a = RangingState.Failure(FailureReason.RangingError("x"))
+        val b = RangingState.Failure(FailureReason.RangingError("y"))
         assertThat(a).isNotEqualTo(b)
     }
 
@@ -76,7 +76,7 @@ class RangingStateTest {
             RangingState.Initializing,
             RangingState.Active(1.0f, null, null, 0L),
             RangingState.Disconnected,
-            RangingState.Failure("err"),
+            RangingState.Failure(FailureReason.SessionExpired),
         )
         val labels = states.map { state ->
             when (state) {

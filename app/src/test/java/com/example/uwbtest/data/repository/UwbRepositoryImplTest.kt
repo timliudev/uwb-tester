@@ -5,8 +5,10 @@ import android.content.pm.PackageManager
 import app.cash.turbine.test
 import com.example.uwbtest.data.uwb.RangingResultMapper
 import com.example.uwbtest.data.uwb.UwbManagerWrapper
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.OobParams
 import com.example.uwbtest.domain.model.RangingState
+import com.example.uwbtest.domain.model.UnavailableReason
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
@@ -47,7 +49,7 @@ class UwbRepositoryImplTest {
 
         assertThat(result.hardwarePresent).isFalse()
         assertThat(result.isAvailable).isFalse()
-        assertThat(result.unavailableReason).contains("No UWB hardware")
+        assertThat(result.unavailableReason).isEqualTo(UnavailableReason.NoHardware)
     }
 
     @Test
@@ -59,7 +61,7 @@ class UwbRepositoryImplTest {
 
         assertThat(result.hardwarePresent).isTrue()
         assertThat(result.isAvailable).isFalse()
-        assertThat(result.unavailableReason).contains("software layer unavailable")
+        assertThat(result.unavailableReason).isEqualTo(UnavailableReason.SoftwareUnavailable)
         assertThat(result.rangingCapabilities).isNull()
     }
 
@@ -71,7 +73,7 @@ class UwbRepositoryImplTest {
         val result = repository.checkCapability()
 
         assertThat(result.isAvailable).isFalse()
-        assertThat(result.unavailableReason).contains("UWB_RANGING permission")
+        assertThat(result.unavailableReason).isEqualTo(UnavailableReason.PermissionNotGranted)
     }
 
     @Test
@@ -82,7 +84,7 @@ class UwbRepositoryImplTest {
         val result = repository.checkCapability()
 
         assertThat(result.isAvailable).isFalse()
-        assertThat(result.unavailableReason).contains("disabled")
+        assertThat(result.unavailableReason).isEqualTo(UnavailableReason.DisabledBySystem("off"))
     }
 
     @Test
@@ -93,7 +95,7 @@ class UwbRepositoryImplTest {
         val result = repository.checkCapability()
 
         assertThat(result.isAvailable).isFalse()
-        assertThat(result.unavailableReason).contains("boom")
+        assertThat(result.unavailableReason).isEqualTo(UnavailableReason.Unexpected("boom"))
     }
 
     @Test
@@ -117,7 +119,7 @@ class UwbRepositoryImplTest {
 
         repository.startRanging(params).test {
             val state = awaitItem()
-            assertThat(state).isInstanceOf(RangingState.Failure::class.java)
+            assertThat(state).isEqualTo(RangingState.Failure(FailureReason.SessionExpired))
             awaitComplete()
         }
     }

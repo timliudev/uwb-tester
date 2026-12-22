@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.usecase.StartRangingUseCase
 import com.example.uwbtest.presentation.screen.oob.OobParamsHolder
@@ -57,7 +58,7 @@ class UwbBackgroundRangingService : Service() {
         rangingJob?.cancel()
 
         val params = OobParamsHolder.params ?: run {
-            scope.launch { bridge.emit(RangingState.Failure("OobParams not found")) }
+            scope.launch { bridge.emit(RangingState.Failure(FailureReason.MissingOobParams)) }
             stopSelf()
             return START_NOT_STICKY
         }

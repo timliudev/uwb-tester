@@ -54,6 +54,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.UwbCapability
 import com.example.uwbtest.presentation.component.rememberPermissionRequester
+import com.example.uwbtest.presentation.util.asString
+import com.example.uwbtest.presentation.util.toUiMessage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -217,7 +219,7 @@ private fun CapabilityStatusContent(
 
         is CapabilityCheckViewModel.UiState.Success -> {
             if (!state.capability.isAvailable && state.capability.unavailableReason != null) {
-                ErrorCard(message = state.capability.unavailableReason)
+                ErrorCard(message = state.capability.unavailableReason.toUiMessage().asString())
             }
 
             if (state.capability.isAndroid13OrLower && state.capability.isAvailable) {
@@ -260,7 +262,7 @@ private fun CapabilityStatusContent(
         }
 
         is CapabilityCheckViewModel.UiState.Error -> {
-            ErrorCard(message = state.message)
+            ErrorCard(message = state.message ?: stringResource(R.string.error_unknown))
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = { viewModel.check() },

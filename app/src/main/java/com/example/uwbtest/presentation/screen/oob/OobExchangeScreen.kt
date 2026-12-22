@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
+import com.example.uwbtest.presentation.util.asString
 import com.example.uwbtest.presentation.component.QrCodeImage
 import com.example.uwbtest.presentation.util.QrCodeUtils
 import io.github.g00fy2.quickie.QRResult
@@ -308,9 +309,6 @@ fun OobExchangeScreen(
         }
     }
 }
-
-@Composable
-private fun UiMessage.asString(): String = stringResource(resId, *args.toTypedArray())
 
 private fun Context.openAppSettings() {
     startActivity(

@@ -56,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.presentation.component.UwbStatusBadge
+import com.example.uwbtest.presentation.util.asString
+import com.example.uwbtest.presentation.util.toUiMessage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -186,10 +188,10 @@ private fun ColumnScope.RangingDataPanel(
         )
     }
 
-    if (uiState.errorMessage != null) {
+    uiState.errorReason?.let { reason ->
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = uiState.errorMessage,
+            text = reason.toUiMessage().asString(),
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,

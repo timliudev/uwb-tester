@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.model.UwbCapabilityStore
 import com.example.uwbtest.service.RangingServiceBridge
@@ -112,26 +113,26 @@ class RangingViewModelTest {
     }
 
     @Test
-    fun `bridge Failure emission - sets errorMessage`() = runTest {
+    fun `bridge Failure emission - sets errorReason`() = runTest {
         val vm = buildViewModel()
 
-        bridge.emit(RangingState.Failure("stopped by policy (code: 3)"))
+        bridge.emit(RangingState.Failure(FailureReason.SessionFailure(3)))
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.errorMessage).isEqualTo("stopped by policy (code: 3)")
+        assertThat(vm.uiState.value.errorReason).isEqualTo(FailureReason.SessionFailure(3))
     }
 
     @Test
-    fun `Active emission after Failure - clears errorMessage`() = runTest {
+    fun `Active emission after Failure - clears errorReason`() = runTest {
         val active = RangingState.Active(2.0f, null, null, 1L)
         val vm = buildViewModel()
 
-        bridge.emit(RangingState.Failure("err"))
+        bridge.emit(RangingState.Failure(FailureReason.RangingError("err")))
         advanceUntilIdle()
         bridge.emit(active)
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.errorMessage).isNull()
+        assertThat(vm.uiState.value.errorReason).isNull()
     }
 
     // ── History tracking ────────────────────────────────────────
@@ -163,13 +164,13 @@ class RangingViewModelTest {
 
     @Test
     fun `new session - Failure from the previous session is not replayed`() = runTest {
-        bridge.emit(RangingState.Failure("UWB session expired"))
+        bridge.emit(RangingState.Failure(FailureReason.SessionExpired))
 
         val vm = buildViewModel()
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.currentState).isEqualTo(RangingState.Idle)
-        assertThat(vm.uiState.value.errorMessage).isNull()
+        assertThat(vm.uiState.value.errorReason).isNull()
         assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNull()
     }
 
@@ -222,6 +223,19 @@ class RangingViewModelTest {
         assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNull()
     }
 
+    @Test
+    fun `failure that lost the session - offers a new OOB exchange`() = runTest {
+        listOf(FailureReason.SessionExpired, FailureReason.MissingOobParams).forEach { reason ->
+            bridge.setRunning(true)
+            val vm = buildViewModel()
+
+            bridge.emit(RangingState.Failure(reason))
+            advanceUntilIdle()
+
+            assertThat(withTimeoutOrNull(1) { vm.sessionExpiredEvent.first() }).isNotNull()
+        }
+    }
+
     // ── Ranging mode ───────────────────────────────────────────
 
     @Test
@@ -270,8 +284,9 @@ class RangingViewModelTest {
 
         val vm = buildViewModel()
 
-        assertThat(vm.uiState.value.currentState).isInstanceOf(RangingState.Failure::class.java)
-        assertThat(vm.uiState.value.errorMessage).contains("UWB_RANGING")
+        assertThat(vm.uiState.value.currentState)
+            .isEqualTo(RangingState.Failure(FailureReason.PermissionNotGranted))
+        assertThat(vm.uiState.value.errorReason).isEqualTo(FailureReason.PermissionNotGranted)
         verify(mockContext, never()).startForegroundService(anyOrNull())
     }
 

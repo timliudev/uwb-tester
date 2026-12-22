@@ -7,6 +7,7 @@ import androidx.core.uwb.UwbComplexChannel
 import androidx.core.uwb.UwbControllerSessionScope
 import com.example.uwbtest.data.uwb.RangingResultMapper
 import com.example.uwbtest.data.uwb.UwbManagerWrapper
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.OobParams
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.util.AppLogger
@@ -81,7 +82,7 @@ class UwbRepositorySessionScopeTest {
 
         val state = repository.startRanging(params).first()
 
-        assertThat((state as RangingState.Failure).reason).contains("session expired")
+        assertThat(state).isEqualTo(RangingState.Failure(FailureReason.SessionExpired))
         verify(scope, times(1)).prepareSession(any())
         session.cancel()
     }

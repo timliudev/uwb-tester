@@ -99,7 +99,8 @@ class CapabilityCheckViewModel @Inject constructor(
         data object Loading : UiState
         data class PermissionDenied(val permanentlyDenied: Boolean = false) : UiState
         data class Success(val capability: UwbCapability) : UiState
-        data class Error(val message: String) : UiState
+        /** [message] is the exception's own text; null when it had none. */
+        data class Error(val message: String?) : UiState
     }
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Idle)
@@ -130,7 +131,7 @@ class CapabilityCheckViewModel @Inject constructor(
                 capabilityStore.lastCapability = capability
                 _uiState.value = UiState.Success(capability)
             } catch (e: Exception) {
-                _uiState.value = UiState.Error(e.message ?: "Unknown error")
+                _uiState.value = UiState.Error(e.message)
             }
         }
     }

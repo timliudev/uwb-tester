@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.model.UwbCapabilityStore
 import com.example.uwbtest.service.RangingServiceBridge
@@ -36,7 +37,7 @@ class RangingViewModel @Inject constructor(
     data class UiState(
         val currentState: RangingState = RangingState.Idle,
         val history: List<RangingState.Active> = emptyList(),
-        val errorMessage: String? = null,
+        val errorReason: FailureReason? = null,
         val rangingMode: RangingMode = RangingMode.FOREGROUND_SERVICE,
         val backgroundRangingAvailable: Boolean = false,
         /** Only shown while [currentState] is Idle. */
@@ -84,9 +85,9 @@ class RangingViewModel @Inject constructor(
         if (context.checkSelfPermission(Manifest.permission.UWB_RANGING) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            val reason = "UWB_RANGING permission not granted."
+            val reason = FailureReason.PermissionNotGranted
             _uiState.update {
-                it.copy(currentState = RangingState.Failure(reason), errorMessage = reason)
+                it.copy(currentState = RangingState.Failure(reason), errorReason = reason)
             }
             return
         }
@@ -137,7 +138,7 @@ class RangingViewModel @Inject constructor(
                     current.copy(
                         currentState = state,
                         history = newHistory,
-                        errorMessage = if (state is RangingState.Failure) state.reason else null,
+                        errorReason = (state as? RangingState.Failure)?.reason,
                     )
                 }
                 // Either way the single-use scope is gone: offer a new OOB exchange.
@@ -154,9 +155,6 @@ class RangingViewModel @Inject constructor(
         }
     }
 
-    private fun isSessionExpiredFailure(reason: String?) =
-        reason != null && (
-            reason.contains("session expired", ignoreCase = true) ||
-            reason.contains("OobParams not found", ignoreCase = true)
-        )
+    private fun isSessionExpiredFailure(reason: FailureReason) =
+        reason == FailureReason.SessionExpired || reason == FailureReason.MissingOobParams
 }

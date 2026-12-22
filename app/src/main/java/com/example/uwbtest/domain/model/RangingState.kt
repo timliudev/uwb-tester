@@ -42,7 +42,7 @@ sealed interface RangingState {
     /**
      * Ranging session 發生錯誤。
      *
-     * @property reason  人類可讀的錯誤描述（來自 RangingResultFailure 的 reason code 轉換）
+     * @property reason  錯誤原因；顯示文字由 UI 層依語系解析
      */
-    data class Failure(val reason: String) : RangingState
+    data class Failure(val reason: FailureReason) : RangingState
 }

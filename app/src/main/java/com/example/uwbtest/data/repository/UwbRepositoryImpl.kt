@@ -12,8 +12,10 @@ import androidx.core.uwb.UwbControllerSessionScope
 import androidx.core.uwb.UwbDevice
 import com.example.uwbtest.data.uwb.RangingResultMapper
 import com.example.uwbtest.data.uwb.UwbManagerWrapper
+import com.example.uwbtest.domain.model.FailureReason
 import com.example.uwbtest.domain.model.OobParams
 import com.example.uwbtest.domain.model.RangingState
+import com.example.uwbtest.domain.model.UnavailableReason
 import com.example.uwbtest.domain.model.UwbCapability
 import com.example.uwbtest.domain.model.UwbDeviceInfo
 import com.example.uwbtest.domain.model.UwbRangingCapabilities
@@ -73,27 +75,24 @@ class UwbRepositoryImpl @Inject constructor(
             return UwbCapability(
                 hardwarePresent = false,
                 isAvailable = false,
-                unavailableReason = "No UWB hardware detected on this device.",
+                unavailableReason = UnavailableReason.NoHardware,
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         }
 
         // ── 軟體層檢查 ───────────────────────────────────────────
         val isAvailable: Boolean
-        val reason: String?
+        val reason: UnavailableReason?
 
         try {
             isAvailable = wrapper.isAvailable()
-            reason = if (!isAvailable) {
-                "UWB hardware present but software layer unavailable. " +
-                    "Try: Settings → Connections → Ultra Wideband (UWB)."
-            } else null
+            reason = if (!isAvailable) UnavailableReason.SoftwareUnavailable else null
         } catch (e: UnsupportedOperationException) {
             AppLogger.w(TAG, "checkCapability: UnsupportedOperationException", e)
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
-                unavailableReason = "UWB is disabled at firmware or system level: ${e.message}",
+                unavailableReason = UnavailableReason.DisabledBySystem(e.message),
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         } catch (e: SecurityException) {
@@ -101,7 +100,7 @@ class UwbRepositoryImpl @Inject constructor(
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
-                unavailableReason = "UWB_RANGING permission not granted.",
+                unavailableReason = UnavailableReason.PermissionNotGranted,
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         } catch (e: Exception) {
@@ -109,7 +108,7 @@ class UwbRepositoryImpl @Inject constructor(
             return UwbCapability(
                 hardwarePresent = true,
                 isAvailable = false,
-                unavailableReason = "Unexpected error: ${e.message}",
+                unavailableReason = UnavailableReason.Unexpected(e.message),
                 isAndroid13OrLower = isAndroid13OrLower,
             )
         }
@@ -218,10 +217,12 @@ class UwbRepositoryImpl @Inject constructor(
             "preamble=${oobParams.preambleIndex}")
 
         // 重用快取的 scope；若無快取則拋出例外
-        val scope: UwbClientSessionScope = controllerScope ?: controleeScope
-            ?: throw IllegalStateException(
-                "UWB session expired — please return to OOB exchange to start a new session."
-            )
+        val scope: UwbClientSessionScope? = controllerScope ?: controleeScope
+        if (scope == null) {
+            AppLogger.e(TAG, "UWB session expired — please return to OOB exchange to start a new session.")
+            emit(RangingState.Failure(FailureReason.SessionExpired))
+            return@flow
+        }
 
         // UwbClientSessionScope is single-use. Consume the cache now so the next
         // startRanging() call fails fast with "session expired" rather than the opaque
@@ -242,7 +243,7 @@ class UwbRepositoryImpl @Inject constructor(
         )
     }.catch { e ->
         AppLogger.e(TAG, "Ranging flow error", e)
-        emit(RangingState.Failure("Ranging error: ${e.message}"))
+        emit(RangingState.Failure(FailureReason.RangingError(e.message)))
     }
 
     // ─────────────────────────────────────────────────────────────

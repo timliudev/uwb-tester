@@ -14,7 +14,7 @@ class UwbCapabilityStoreTest {
     fun `stores and overwrites capability`() {
         val store = UwbCapabilityStore()
         val first = UwbCapability(hardwarePresent = true, isAvailable = true)
-        val second = UwbCapability(hardwarePresent = true, isAvailable = false, unavailableReason = "off")
+        val second = UwbCapability(hardwarePresent = true, isAvailable = false, unavailableReason = UnavailableReason.SoftwareUnavailable)
 
         store.lastCapability = first
         assertThat(store.lastCapability).isSameInstanceAs(first)
