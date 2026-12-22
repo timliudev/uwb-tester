@@ -23,7 +23,7 @@ enum class RangingMode { FOREGROUND_SERVICE, BACKGROUND }
 
 @HiltViewModel
 class RangingViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val bridge: RangingServiceBridge,
     private val capabilityStore: UwbCapabilityStore,
 ) : ViewModel() {
