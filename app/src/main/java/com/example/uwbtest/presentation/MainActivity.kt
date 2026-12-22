@@ -31,7 +31,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingNavRoute = intent.getStringExtra(EXTRA_NAVIGATE_TO)
+        // A recreated activity (e.g. rotation) has already handled the request.
+        val navRoute = consumeNavRoute(intent)
+        if (savedInstanceState == null) pendingNavRoute = navRoute
         enableEdgeToEdge()
         setContent {
             UwbTestTheme {
@@ -60,6 +62,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingNavRoute = intent.getStringExtra(EXTRA_NAVIGATE_TO)
+        pendingNavRoute = consumeNavRoute(intent)
     }
+
+    private fun consumeNavRoute(intent: Intent): String? =
+        intent.getStringExtra(EXTRA_NAVIGATE_TO).also { intent.removeExtra(EXTRA_NAVIGATE_TO) }
 }

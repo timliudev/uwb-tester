@@ -1,6 +1,8 @@
 package com.example.uwbtest.presentation.screen.ranging
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.uwbtest.domain.model.RangingState
@@ -38,6 +40,8 @@ class RangingViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         UiState(
+            // Re-attaching to a running session must show (and stop) that session's mode.
+            rangingMode = if (bridge.isRunning) bridge.activeMode else bridge.selectedMode,
             backgroundRangingAvailable =
                 capabilityStore.lastCapability?.rangingCapabilities?.isBackgroundRangingSupported
                     ?: false,
@@ -48,6 +52,9 @@ class RangingViewModel @Inject constructor(
     private val _sessionExpiredEvent = Channel<Unit>(Channel.BUFFERED)
     val sessionExpiredEvent = _sessionExpiredEvent.receiveAsFlow()
 
+    /** Distinguishes this screen's own [stop] from a stop by the notification action. */
+    private var stopRequested = false
+
     init {
         start()
         collectBridgeState()
@@ -56,6 +63,7 @@ class RangingViewModel @Inject constructor(
     fun setRangingMode(mode: RangingMode) {
         if (_uiState.value.rangingMode == mode) return
         stop()
+        bridge.selectedMode = mode
         _uiState.update { it.copy(rangingMode = mode) }
         // UwbClientSessionScope is single-use; auto-restart would immediately fail with
         // "Ranging has already started". User must redo OOB exchange for a fresh scope.
@@ -63,15 +71,33 @@ class RangingViewModel @Inject constructor(
 
     fun start() {
         if (bridge.isRunning) return
+        // New session: the previous session's last state must not be replayed into it.
+        bridge.resetReplay()
+        // Without it the foreground service's startForeground() throws on Android 14+.
+        if (context.checkSelfPermission(Manifest.permission.UWB_RANGING) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            val reason = "UWB_RANGING permission not granted."
+            _uiState.update {
+                it.copy(currentState = RangingState.Failure(reason), errorMessage = reason)
+            }
+            return
+        }
+        stopRequested = false
         startServiceForMode(_uiState.value.rangingMode)
     }
 
     fun stop() {
+        stopRequested = true
         // Guard: don't send a stop intent to a service that isn't running — doing so would
         // start a new instance just to destroy it, creating a race with startForegroundService.
         if (bridge.isRunning) {
-            context.startService(UwbRangingService.stopIntent(context))
-            context.startService(UwbBackgroundRangingService.stopIntent(context))
+            context.startService(
+                when (bridge.activeMode) {
+                    RangingMode.FOREGROUND_SERVICE -> UwbRangingService.stopIntent(context)
+                    RangingMode.BACKGROUND -> UwbBackgroundRangingService.stopIntent(context)
+                },
+            )
         }
         _uiState.update { it.copy(currentState = RangingState.Idle) }
     }
@@ -107,7 +133,11 @@ class RangingViewModel @Inject constructor(
                         errorMessage = if (state is RangingState.Failure) state.reason else null,
                     )
                 }
-                if (state is RangingState.Failure && isSessionExpiredFailure(state.reason)) {
+                // Either way the single-use scope is gone: offer a new OOB exchange.
+                val stoppedExternally = state is RangingState.Idle && !stopRequested
+                if (stoppedExternally ||
+                    state is RangingState.Failure && isSessionExpiredFailure(state.reason)
+                ) {
                     _sessionExpiredEvent.trySend(Unit)
                 }
             }

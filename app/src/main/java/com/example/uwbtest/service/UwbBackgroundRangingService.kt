@@ -7,6 +7,7 @@ import android.os.IBinder
 import com.example.uwbtest.domain.model.RangingState
 import com.example.uwbtest.domain.usecase.StartRangingUseCase
 import com.example.uwbtest.presentation.screen.oob.OobParamsHolder
+import com.example.uwbtest.presentation.screen.ranging.RangingMode
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +62,7 @@ class UwbBackgroundRangingService : Service() {
             return START_NOT_STICKY
         }
 
-        bridge.setRunning(true)
+        bridge.setRunning(true, RangingMode.BACKGROUND)
 
         rangingJob = scope.launch {
             startRanging(params).collect { state ->
@@ -71,6 +72,8 @@ class UwbBackgroundRangingService : Service() {
                     stopSelf()
                 }
             }
+            // The flow can also complete without a terminal state; don't outlive it.
+            stopSelf()
         }
 
         return START_NOT_STICKY
@@ -85,6 +88,8 @@ class UwbBackgroundRangingService : Service() {
     private fun stopRanging() {
         bridge.setRunning(false)
         rangingJob?.cancel()
+        // Tell the screen, otherwise it keeps showing the last Active distance.
+        bridge.tryEmit(RangingState.Idle)
         stopSelf()
     }
 }
