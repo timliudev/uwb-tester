@@ -97,7 +97,7 @@ class CapabilityCheckViewModel @Inject constructor(
     sealed interface UiState {
         data object Idle : UiState
         data object Loading : UiState
-        data object PermissionDenied : UiState
+        data class PermissionDenied(val permanentlyDenied: Boolean = false) : UiState
         data class Success(val capability: UwbCapability) : UiState
         data class Error(val message: String) : UiState
     }
@@ -105,10 +105,26 @@ class CapabilityCheckViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<UiState>(UiState.Idle)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
-    /** 由 PermissionHandler 確認權限授予後呼叫 */
-    fun check() {
+    /** 由權限申請確認權限授予後呼叫 */
+    fun check() = runCheck(showLoading = true)
+
+    /**
+     * 回到前景時呼叫，以反映使用者在系統設定中授予權限或啟用 UWB。
+     * 只做檢查、不申請權限，因此權限對話框觸發的 resume 不會造成迴圈。
+     * Idle / Loading 表示已有流程進行中，略過；已有結果時靜默更新，避免畫面閃動。
+     */
+    fun onResume(permissionGranted: Boolean) {
+        if (!permissionGranted) return
+        when (_uiState.value) {
+            UiState.Idle, UiState.Loading -> Unit
+            is UiState.Success -> runCheck(showLoading = false)
+            else -> runCheck(showLoading = true)
+        }
+    }
+
+    private fun runCheck(showLoading: Boolean) {
         viewModelScope.launch {
-            _uiState.value = UiState.Loading
+            if (showLoading) _uiState.value = UiState.Loading
             try {
                 val capability = checkCapability()
                 capabilityStore.lastCapability = capability
@@ -120,8 +136,8 @@ class CapabilityCheckViewModel @Inject constructor(
     }
 
     /** 使用者拒絕權限後呼叫 */
-    fun onPermissionDenied() {
-        _uiState.value = UiState.PermissionDenied
+    fun onPermissionDenied(permanentlyDenied: Boolean = false) {
+        _uiState.value = UiState.PermissionDenied(permanentlyDenied)
     }
 
     // ── Private helpers ─────────────────────────────────────────
