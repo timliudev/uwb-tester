@@ -150,14 +150,14 @@ fun AboutScreen(onBack: () -> Unit) {
 
 private data class Dep(
     val name: String,
-    val version: String,
+    val version: String?, // null = 版本由 Compose BOM 管理
     @param:StringRes val licenseRes: Int,
     val url: String,
 )
 
 private val DEPENDENCIES = listOf(
     Dep("Jetpack Compose BOM", "2026.05.01", R.string.about_apache2, "https://developer.android.com/jetpack/compose"),
-    Dep("Material 3", "(via BOM)", R.string.about_apache2, "https://m3.material.io"),
+    Dep("Material 3", null, R.string.about_apache2, "https://m3.material.io"),
     Dep("AndroidX Navigation Compose", "2.9.8", R.string.about_apache2, "https://developer.android.com/jetpack/androidx/releases/navigation"),
     Dep("Hilt", "2.59.2", R.string.about_apache2, "https://dagger.dev/hilt"),
     Dep("AndroidX UWB", "1.0.0", R.string.about_apache2, "https://developer.android.com/jetpack/androidx/releases/core-uwb"),
@@ -187,7 +187,7 @@ private fun DependenciesCard() {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(dep.name, style = MaterialTheme.typography.bodySmall)
                         Text(
-                            dep.version,
+                            dep.version ?: stringResource(R.string.about_version_via_bom),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

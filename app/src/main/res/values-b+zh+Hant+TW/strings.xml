@@ -92,9 +92,25 @@
     <string name="oob_reverse_bytes_desc">對端地址位元組序反轉（Android 13 偵錯工具）</string>
     <string name="oob_start_ranging">開始測距</string>
 
+    <string name="oob_error_local_address">無法取得本機地址：%1$s</string>
+    <string name="oob_error_peer_address">格式應為 XX:XX（2 bytes hex）</string>
+    <string name="oob_error_session_key">Session Key 必須為 16 個十六進位字元（= 8 bytes）</string>
+    <string name="oob_error_channel">不支援的信道，可用值：%1$s</string>
+    <string name="oob_error_preamble">不支援的前導碼，可用值：%1$s</string>
+    <string name="oob_qr_invalid">無法辨識此 QR Code，請掃描另一台裝置上顯示的 QR Code</string>
+    <string name="oob_qr_scanner_failed">QR Code 掃描失敗，請重試或手動輸入</string>
+    <string name="oob_qr_permission_missing">掃描 QR Code 需要相機權限</string>
+    <string name="oob_open_app_settings">開啟應用程式設定</string>
+    <string name="cd_qr_code">QR Code</string>
+    <string name="clip_label_uwb_address">UWB 地址</string>
+    <string name="clip_label_capability_report">UWB 能力報告</string>
+
     <!-- Ranging screen -->
     <string name="ranging_title">UWB 測距</string>
     <string name="ranging_distance_placeholder">--</string>
+    <string name="ranging_distance_value">%1$.2f m</string>
+    <string name="ranging_azimuth_short">方位角:%1$.1f°</string>
+    <string name="ranging_elevation_short">仰角:%1$.1f°</string>
     <string name="ranging_azimuth">方位角</string>
     <string name="ranging_elevation">仰角</string>
     <string name="ranging_aoa_na">無 AoA</string>
@@ -111,6 +127,7 @@
     <string name="about_apache2">Apache 2.0</string>
     <string name="about_mit">MIT</string>
     <string name="about_desc">用於測試兩台 Android 裝置之間 UWB（超寬頻）測距的開發者工具。</string>
+    <string name="about_version_via_bom">（由 BOM 管理）</string>
     <string name="about_menu_item">關於</string>
 
     <!-- Log Viewer screen -->
