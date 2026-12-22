@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
@@ -42,7 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.uwbtest.R
 import com.example.uwbtest.domain.model.UwbCapability
@@ -71,7 +71,7 @@ fun CapabilityCheckScreen(
                 title = { Text(stringResource(R.string.capability_title)) },
                 actions = {
                     IconButton(onClick = onViewLogs) {
-                        Icon(Icons.Default.Assignment, stringResource(R.string.capability_logs_action))
+                        Icon(Icons.AutoMirrored.Filled.Assignment, stringResource(R.string.capability_logs_action))
                     }
                     IconButton(onClick = onAbout) {
                         Icon(Icons.Default.Info, stringResource(R.string.about_menu_item))

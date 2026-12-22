@@ -51,7 +51,5 @@ class RangingResultMapper @Inject constructor() {
                 }
                 RangingState.Failure("$reasonDescription (code: ${result.reason})")
             }
-
-            else -> RangingState.Failure("Unhandled RangingResult type: ${result::class.simpleName}")
         }
 }
