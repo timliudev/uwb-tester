@@ -27,6 +27,7 @@
     <string name="capability_waiting_permission">Waiting for permission…</string>
     <string name="capability_checking">Checking UWB availability…</string>
     <string name="capability_permission_denied">UWB_RANGING permission denied. Please grant it in Settings.</string>
+    <string name="capability_open_settings">Open app settings</string>
     <string name="capability_android13_warning">Android 13 detected. If ranging fails, try toggling \'Reverse Bytes\' on the OOB screen.</string>
 
     <!-- Device info card -->

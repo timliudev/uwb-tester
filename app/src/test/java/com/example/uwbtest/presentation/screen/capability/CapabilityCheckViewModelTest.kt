@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 
 class CapabilityCheckViewModelTest {
@@ -100,7 +101,45 @@ class CapabilityCheckViewModelTest {
         viewModel.onPermissionDenied()
 
         assertThat(viewModel.uiState.value)
-            .isEqualTo(CapabilityCheckViewModel.UiState.PermissionDenied)
+            .isEqualTo(CapabilityCheckViewModel.UiState.PermissionDenied(permanentlyDenied = false))
+    }
+
+    @Test
+    fun `onResume - rechecks after permission was granted in Settings`() = runTest {
+        val capability = UwbCapability(hardwarePresent = true, isAvailable = true)
+        whenever(checkCapability()).thenReturn(capability)
+        viewModel.onPermissionDenied(permanentlyDenied = true)
+
+        viewModel.onResume(permissionGranted = true)
+
+        assertThat(viewModel.uiState.value)
+            .isEqualTo(CapabilityCheckViewModel.UiState.Success(capability))
+    }
+
+    @Test
+    fun `onResume - picks up UWB being enabled after a result`() = runTest {
+        val disabled = UwbCapability(hardwarePresent = true, isAvailable = false)
+        val enabled = UwbCapability(hardwarePresent = true, isAvailable = true)
+        whenever(checkCapability()).thenReturn(disabled, enabled)
+        viewModel.check()
+
+        viewModel.onResume(permissionGranted = true)
+
+        assertThat(viewModel.uiState.value)
+            .isEqualTo(CapabilityCheckViewModel.UiState.Success(enabled))
+    }
+
+    @Test
+    fun `onResume - does nothing without permission or before the first answer`() = runTest {
+        viewModel.onResume(permissionGranted = true)
+        assertThat(viewModel.uiState.value).isEqualTo(CapabilityCheckViewModel.UiState.Idle)
+
+        viewModel.onPermissionDenied()
+        viewModel.onResume(permissionGranted = false)
+
+        assertThat(viewModel.uiState.value)
+            .isEqualTo(CapabilityCheckViewModel.UiState.PermissionDenied())
+        verifyNoInteractions(checkCapability)
     }
 
     @Test

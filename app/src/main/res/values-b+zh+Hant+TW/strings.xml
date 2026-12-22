@@ -27,6 +27,7 @@
     <string name="capability_waiting_permission">等待授予權限…</string>
     <string name="capability_checking">正在檢查 UWB 可用性…</string>
     <string name="capability_permission_denied">UWB_RANGING 權限遭拒。請至設定中授予此權限。</string>
+    <string name="capability_open_settings">開啟應用程式設定</string>
     <string name="capability_android13_warning">偵測到 Android 13。若測距失敗，請嘗試在 OOB 畫面中開啟「位元組反轉」功能。</string>
 
     <!-- Device info card -->
